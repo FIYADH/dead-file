@@ -505,3 +505,8 @@ body.targeted .vignette::after { opacity: 1; box-shadow: inset 0 0 220px rgba(19
 @media (prefers-reduced-motion: reduce) {
   .grain, body.swing .lamp, body.swing .pool, #world.shake, .seat.is-holding, .glitch::before, .glitch::after { animation: none !important; }
 }
+
+/* a game, not a page: nothing on screen can be selected or dragged, except what you type into */
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+img, canvas, svg { -webkit-user-drag: none; user-drag: none; }
+input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }

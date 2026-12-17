@@ -53,16 +53,19 @@ desktop icon, and registers `deadfile://` links so an invite like `deadfile://jo
 ## The table (3D, first person)
 
 You sit at your own chair and see through your own eyes: your gloved hands on the table, your file on the table in
-front of you, and the others across it under one hanging lamp. They wear masks: a burlap sack with a stitched mouth,
-a cracked porcelain doll's face, a gas mask with red eyes, a head wrapped in bloody bandages with one eye looking out.
-They stare at you; when someone has the gun, they watch it. They sit hunched in heavy, stained cloaks with leather
-gloves, twitch more as the odds get worse, and the world is drained of colour except for blood.
+front of you, and the others across it under one hanging lamp. Each one is one of five: a cracked plaster mask with
+empty eyes and a grin cut too wide, smoking; a long-haired man whose smile shows every tooth; an officer in a peaked
+cap and a leather gas mask with amber goggles; a plague doctor under a wide hat with a red-eyed crow on his shoulder;
+a grey rubber gas mask with a hose, under a hood. They stare at you; when someone has the gun, they watch it.
+Thin, hunched bodies in heavy coats: real shoulders, arms that hang from them, fingers that drum on the table as the
+odds get worse, breathing, rocking. The world is drained of colour except for blood.
 
-The gun slides across the table to whoever has the turn. They pick it up and hold it to their own temple, or aim it
-at the friend they chose (a red laser from the muzzle; when it is you, you look down the barrel). On your turn your
-own hand raises it. The hammer cocks as the trigger is held and the hand shakes. A shot: muzzle flash, the head
+The gun slides across the table to whoever has the turn. They pick it up and put the barrel in their own mouth, or aim
+it at the friend they chose (a red laser from the muzzle; when it is you, you look down the barrel). On your turn your
+own hand raises it to your mouth and you look down at it. The hammer cocks as the trigger is held and the hand shakes. A shot: muzzle flash, the head
 whips aside in a spray of blood and red mist, the body falls face-first into the splash, the heart keeps pumping for a
-few beats, the pool spreads, runs to the edge of the table and drips onto the floor.
+few beats, the coat soaks through from the collar down, a wet pool creeps out unevenly, runs to the edge of the table
+and drips onto the floor.
 When the file is really deleted, its sheet of paper catches fire where it lies and lights the faces around it.
 If you are the one shot, your own blood hits your eyes and runs down while your view falls onto the table.
 
