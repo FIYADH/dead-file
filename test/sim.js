@@ -9,6 +9,7 @@ const PORT = 18730;
 // TARGET_WS=ws://host/ws runs the same games against another server (for example `wrangler dev`)
 const TARGET = process.env.TARGET_WS || null;
 const WS_URL = TARGET || `ws://127.0.0.1:${PORT}/ws`;
+const STATUS_URL = WS_URL.replace(/^ws/, 'http').replace(/\/ws$/, '/status');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let failures = 0;
 const check = (cond, label) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${label}`); if (!cond) failures++; };
@@ -264,6 +265,80 @@ async function main() {
         check(a.events.filter(e => e.k === 'haunt').length === 1, 'the living can not haunt');
       } else check(false, 'could not reach a second round with a ghost');
       bots.forEach(x => x.close());
+    }
+
+    // 11. a sealed file: nobody sees it, not even its owner, until it dies or the game ends
+    {
+      const { bots } = await table(['Sealer', 'Peek'], { Sealer: { autoPull: false }, Peek: { autoPull: false } });
+      const [a, b] = bots;
+      a.send({ t: 'arm', blind: true, folder: 'Pictures', name: 'secret_IMG_0042.jpg', size: 4242, modified: Date.now() - 1e9 });
+      b.send({ t: 'arm', name: 'plain.txt', size: 10 });
+      await armed(bots);
+      const seen = x => x.state.players.find(p => p.id === a.me).file;
+      check(seen(a).name === null && seen(b).name === null && seen(b).size === null && seen(b).folder === 'Pictures', 'a sealed file is hidden from everyone, its owner too');
+      check(seen(a).blind === true && seen(b).blind === true, 'the table knows it is sealed');
+      a.send({ t: 'start' });
+      await a.until(x => x.state.phase === 'turn');
+      for (let i = 0; i < 20 && a.state.phase !== 'over'; i++) {
+        await a.until(x => x.state.phase === 'turn' || x.state.phase === 'over');
+        if (a.state.phase === 'over') break;
+        const holder = bots.find(x => x.me === a.state.turnId);
+        const n = holder.events.length;
+        holder.send({ t: 'pull' });
+        await holder.until(x => x.events.slice(n).some(e => e.k === 'click' || e.k === 'bang'));
+        const bang = holder.events.slice(n).find(e => e.k === 'bang');
+        if (bang) {
+          if (bang.id === a.me) {
+            check(bang.file && bang.file.name === 'secret_IMG_0042.jpg', 'the shot unseals it');
+            a.send({ t: 'deleted', result: 'deleted' });
+          } else b.send({ t: 'deleted', result: 'deleted' });
+        }
+      }
+      await a.until(x => x.state.phase === 'over', 20000);
+      check(seen(b).name === 'secret_IMG_0042.jpg' && seen(b).size === 4242, 'the end of the game unseals it');
+      bots.forEach(x => x.close());
+    }
+
+    // 12. solo: you and the strangers. They play on their own, their files are made up, nobody can join
+    {
+      const me = new Bot('Alone', { autoPull: true });
+      await me.open();
+      me.send({ t: 'solo', name: 'Alone', capable: true, bots: 3 });
+      await me.until(x => x.state);
+      const st = me.state;
+      check(st.solo === true && st.players.length === 4 && st.players.filter(p => p.bot).length === 3, 'solo seats three strangers');
+      check(st.players.filter(p => p.bot).every(p => p.armed && p.file && p.file.name), 'the strangers come with their own files');
+      check(st.hostId === me.me && st.settings.mode === 'last', 'you run the solo table, last one standing by default');
+      me.send({ t: 'settings', bots: 1 });
+      await me.until(x => x.state.players.length === 2);
+      check(me.state.settings.bots === 1, 'you choose how many strangers');
+      me.send({ t: 'settings', bots: 2 });
+      await me.until(x => x.state.players.length === 3);
+      const crasher = new Bot('Crasher');
+      await crasher.open();
+      crasher.send({ t: 'join', code: st.code, name: 'Crasher', capable: true });
+      await crasher.until(x => x.errors.length);
+      check(/solo/.test(crasher.errors[0]) && !crasher.state, 'nobody can join a solo table');
+      crasher.close();
+      const before = (await (await fetch(STATUS_URL)).json()).stats.files;
+      me.send({ t: 'arm', name: 'mine.txt', size: 7 });
+      await me.until(x => x.state.players.find(p => p.id === me.me).armed);
+      me.send({ t: 'start' });
+      await me.until(x => x.state.phase === 'over', 60000);
+      const evs = me.events;
+      const botTurns = evs.filter(e => e.k === 'turn' && e.id !== me.me).length;
+      const botPulls = evs.filter(e => e.k === 'pull' && e.id !== me.me).length;
+      check(botTurns > 0 && botPulls > 0, 'the strangers take the gun and pull');
+      const deadBots = me.state.players.filter(p => p.bot && p.fate === 'shot');
+      check(deadBots.every(p => p.deleteState === 'deleted'), 'a dead stranger\'s file goes');
+      const after = (await (await fetch(STATUS_URL)).json()).stats.files;
+      const iDied = me.state.players.find(p => p.id === me.me).fate === 'shot';
+      check(after - before === (iDied ? 1 : 0), 'only your real file counts as eaten');
+      check(me.state.winners.length === 1, 'solo plays to the last one standing');
+      me.send({ t: 'again' });
+      await me.until(x => x.state.phase === 'lobby');
+      check(me.state.players.filter(p => p.bot).every(p => p.armed), 'dead strangers come back with new files');
+      me.close();
     }
   } catch (e) {
     failures++;

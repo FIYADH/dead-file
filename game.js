@@ -13,6 +13,18 @@ const MAX_SEATS = 4;
 const MAX_MEMBERS = 16;
 const MAX_TABLES = 500;
 const WHISPERS = 10; // the lines themselves live in the game
+// solo: the strangers at your table. Their files are made up; yours is not.
+const BOT_NAMES = ['hollow', 'the clerk', 'mother', 'patient 23', 'no face', 'the widow', 'number nine', 'the quiet one', 'grandfather', 'the boy'];
+const BOT_FILES = [
+  ['wedding_video_2011.mp4', 1.9e9], ['dad_voicemail_last.m4a', 2.4e6], ['last_photo_of_us.jpg', 4.1e6], ['diary_2016-2019.pdf', 8.8e6],
+  ['thesis_v9_FINAL_final.docx', 1.2e6], ['evidence.zip', 3.3e8], ['baby_ultrasound.png', 9e5], ['seed_phrase.txt', 212],
+  ['mom_recipes_scanned.pdf', 5.4e7], ['letters_never_sent.txt', 4.2e4], ['novel_draft_ch1-31.docx', 2.6e6], ['minecraft_world_2014', 7.7e8],
+  ['grandma_80th_bday.mov', 1.1e9], ['passwords_old.xlsx', 1.9e4], ['apology.txt', 1.7e3]
+];
+const BOT_WORDS = ['i can still hear it clicking', 'tell them i tried', 'it was the only copy', 'do not look at my screen', 'you are next',
+  'it is cold under the table', 'i never backed it up', 'wake me up', 'keep pulling', 'it does not hurt. it just stops'];
+const pick = a => a[randInt(a.length)];
+
 const T = {
   load: 3400,       // the rounds go in and the cylinder spins before a round's first turn
   click: 2000,      // after an empty chamber, before the gun moves on
@@ -81,7 +93,7 @@ function createHub(o = {}) {
       code: makeCode(), members: [], hostId: null, phase: 'lobby',
       settings: { mode: 'one', turnSec: 20, spins: 1, rounds: 1, betrayals: 1 },
       round: 0, turnId: null, aimId: null, mustSelf: false, deadline: null, gun: null, winners: null, spunThisTurn: false,
-      timers: new Set(), turnTimer: null, epoch: 0, dead: false
+      timers: new Set(), turnTimer: null, epoch: 0, dead: false, solo: false
     };
     rooms.set(room.code, room);
     return room;
@@ -94,12 +106,19 @@ function createHub(o = {}) {
       room, name, role, capable, seat: -1,
       conn: null, connected: false, dropTimer: null, gone: false,
       armed: false, file: null, alive: false, fate: null, deleteState: null, deleteDetail: null, deleteSeq: 0,
-      spins: 0, betrayals: 0, haunts: 0, lastWords: null, holding: false, whisperAt: 0
+      spins: 0, betrayals: 0, haunts: 0, lastWords: null, holding: false, whisperAt: 0, bot: false
     };
     if (role === 'player') m.seat = freeSeat(room);
     room.members.push(m);
     sessions.set(m.token, m);
     return m;
+  }
+
+  // a file the gun chose blind stays sealed, even from its owner, until it dies or the game ends
+  function shownFile(room, m) {
+    const f = m.file;
+    if (!f || !f.blind || m.fate === 'shot' || room.phase === 'over') return f;
+    return { name: null, size: null, modified: null, blind: true, folder: f.folder };
   }
 
   function send(conn, obj) {
@@ -114,9 +133,9 @@ function createHub(o = {}) {
       turnId: room.turnId, aimId: room.aimId, mustSelf: room.mustSelf,
       deadline: room.deadline, now: Date.now(), spun: room.spunThisTurn,
       gun: g ? { pulls: g.pulls, seal: g.seal, rounds: g.rounds } : null,
-      winners: room.winners, publicUrl, downloadUrl, stats,
+      winners: room.winners, publicUrl, downloadUrl, stats, solo: room.solo,
       players: seated(room).map(m => ({
-        id: m.id, name: m.name, seat: m.seat, armed: m.armed, file: m.file, alive: m.alive, fate: m.fate,
+        id: m.id, name: m.name, seat: m.seat, armed: m.armed, file: shownFile(room, m), alive: m.alive, fate: m.fate, bot: m.bot,
         deleteState: m.deleteState, deleteDetail: m.deleteDetail, spins: m.spins, betrayals: m.betrayals, haunts: m.haunts,
         lastWords: m.lastWords, connected: m.connected, holding: m.holding, gone: m.gone
       })),
@@ -157,14 +176,101 @@ function createHub(o = {}) {
   }
 
   function maybeDestroy(room) {
-    if (room.members.every(m => m.gone || (!m.connected && !m.dropTimer))) destroyRoom(room);
+    if (room.members.every(m => m.bot || m.gone || (!m.connected && !m.dropTimer))) destroyRoom(room);
   }
 
   function reassignHost(room) {
-    const ok = m => !m.gone && m.connected;
+    const ok = m => !m.bot && !m.gone && m.connected;
     if (member(room, room.hostId) && ok(member(room, room.hostId))) return;
     const h = room.members.find(m => ok(m) && m.role === 'player') || room.members.find(ok);
     room.hostId = h ? h.id : null;
+  }
+
+  /* ---------------- the strangers (solo) ---------------- */
+
+  function fakeFile(room) {
+    const used = new Set(seated(room).map(m => m.file && m.file.name));
+    const [name, size] = pick(BOT_FILES.filter(f => !used.has(f[0])));
+    return { name, size: Math.round(size * (0.8 + randInt(40) / 100)), modified: Date.now() - (1 + randInt(3000)) * 86400000 };
+  }
+  function setBots(room, n) {
+    const bots = () => seated(room).filter(m => m.bot);
+    while (bots().length > n) { const b = bots().pop(); room.members = room.members.filter(x => x !== b); }
+    while (bots().length < n && freeSeat(room) >= 0) {
+      const taken = new Set(room.members.map(m => m.name));
+      const b = newMember(room, pick(BOT_NAMES.filter(x => !taken.has(x))), 'player', true);
+      sessions.delete(b.token); // nobody can ever speak as a stranger
+      b.bot = true; b.connected = true; b.armed = true; b.file = fakeFile(room);
+    }
+    room.settings.bots = n;
+  }
+  const botsTurn = (room, b) => room.phase === 'turn' && room.turnId === b.id && b.alive;
+
+  // a stranger has the gun: it hesitates, sometimes spins, sometimes turns it on someone (you, more often than not)
+  function botTurn(room, b) {
+    const f = Math.min(1, room.settings.turnSec / 20);
+    later(room, (1500 + randInt(3500)) * f, () => {
+      if (!botsTurn(room, b)) return;
+      if (b.spins > 0 && !room.spunThisTurn && randInt(100) < 28) {
+        doSpin(room, b);
+        later(room, T.spin + (800 + randInt(1600)) * f, () => botAim(room, b, f));
+      } else botAim(room, b, f);
+    });
+  }
+  function botAim(room, b, f) {
+    if (!botsTurn(room, b)) return;
+    const others = livePlayers(room).filter(p => p !== b);
+    let wait = 600 + randInt(1200);
+    if (!room.mustSelf && b.betrayals > 0 && others.length && randInt(100) < 35) {
+      const people = others.filter(p => !p.bot);
+      const t = people.length && randInt(100) < 60 ? pick(people) : pick(others);
+      room.aimId = t.id;
+      event(room, { k: 'aim', id: b.id, target: t.id });
+      broadcastState(room);
+      wait = 1600 + randInt(2200); // long enough to look down the barrel
+    }
+    later(room, wait * f, () => {
+      if (!botsTurn(room, b)) return;
+      b.holding = true;
+      event(room, { k: 'hold', id: b.id, on: true });
+      later(room, (900 + randInt(1800)) * f, () => { if (botsTurn(room, b)) doPull(room, b, false); });
+    });
+  }
+  // while you hold the gun the strangers are not quiet, and their ghosts come back for you
+  function botChatter(room, p) {
+    const live = seated(room).filter(m => m.bot && m.alive);
+    if (live.length && randInt(100) < 45) {
+      const w = pick(live);
+      later(room, 1500 + randInt(4000), () => {
+        if (room.phase === 'turn' && room.turnId === p.id && w.alive) event(room, { k: 'whisper', id: w.id, name: w.name, i: randInt(WHISPERS) });
+      });
+    }
+    const ghosts = seated(room).filter(m => m.bot && m.fate === 'shot' && m.haunts > 0);
+    if (ghosts.length && randInt(100) < 55) {
+      const g = pick(ghosts);
+      later(room, 2500 + randInt(4000), () => {
+        if (!['turn', 'suspense'].includes(room.phase) || room.turnId !== p.id || g.haunts <= 0) return;
+        g.haunts--;
+        event(room, { k: 'haunt', id: g.id, target: p.id });
+        broadcastState(room);
+      });
+    }
+  }
+  function botDies(room, b) {
+    const seq = b.deleteSeq;
+    later(room, 1100 + randInt(900), () => {
+      if (b.deleteSeq !== seq || b.deleteState !== 'pending') return;
+      b.deleteState = 'deleted';
+      b.armed = false;
+      event(room, { k: 'gone', id: b.id, result: 'deleted' });
+      broadcastState(room);
+    });
+    later(room, 3200 + randInt(2500), () => {
+      if (b.lastWords || b.fate !== 'shot') return;
+      b.lastWords = pick(BOT_WORDS);
+      event(room, { k: 'words', id: b.id, text: b.lastWords });
+      broadcastState(room);
+    });
   }
 
   /* ---------------- the game ---------------- */
@@ -217,6 +323,8 @@ function createHub(o = {}) {
     armTurnTimer(room);
     event(room, { k: 'turn', id: p.id, mustSelf: room.mustSelf });
     broadcastState(room);
+    if (p.bot) botTurn(room, p);
+    else if (room.solo) botChatter(room, p);
   }
 
   function armTurnTimer(room) {
@@ -283,6 +391,7 @@ function createHub(o = {}) {
       broadcastState(room);
     }, ms(T.deleteWait));
 
+    if (target.bot) botDies(room, target);
     later(room, T.bang, () => afterDeath(room, shooterId));
   }
 
@@ -329,6 +438,7 @@ function createHub(o = {}) {
       p.alive = false; p.fate = null; p.deleteState = null; p.deleteDetail = null; p.lastWords = null;
       p.spins = 0; p.betrayals = 0; p.haunts = 0; p.holding = false;
     }
+    for (const p of seated(room)) if (p.bot && !p.armed) { p.armed = true; p.file = fakeFile(room); }
     room.phase = 'lobby';
     room.gun = null; room.turnId = null; room.aimId = null; room.mustSelf = false;
     room.deadline = null; room.winners = null; room.round = 0;
@@ -426,11 +536,28 @@ function createHub(o = {}) {
         broadcastState(room);
         return;
       }
+      case 'solo': {
+        leaveCurrent(conn);
+        if (!msg.capable) return send(conn, { t: 'err', msg: 'Solo needs a file to bet. Use the desktop game, or Chrome or Edge on a computer.' });
+        if (rooms.size >= MAX_TABLES) return send(conn, { t: 'err', msg: 'The server is full. Try again later.' });
+        const room = newRoom();
+        room.solo = true;
+        room.settings.mode = 'last';
+        const m = newMember(room, cleanName(msg.name), 'player', true);
+        room.hostId = m.id;
+        setBots(room, [1, 2, 3].includes(Number(msg.bots)) ? Number(msg.bots) : 2);
+        attach(conn, m);
+        log(`${room.code} opened solo`);
+        send(conn, { t: 'joined', token: m.token, code: room.code });
+        broadcastState(room);
+        return;
+      }
       case 'join': {
         const code = String(msg.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
         const room = rooms.get(code);
         if (!room) return send(conn, { t: 'err', msg: `No table called ${code || '…'}. Check the code.` });
         if (conn.member && conn.member.room === room) return broadcastState(room);
+        if (room.solo) return send(conn, { t: 'err', msg: 'That table is a solo game. Nobody else can sit down.' });
         if (room.members.filter(m => !m.gone).length >= MAX_MEMBERS) return send(conn, { t: 'err', msg: 'That table is full.' });
         leaveCurrent(conn);
         const capable = !!msg.capable;
@@ -461,8 +588,9 @@ function createHub(o = {}) {
       case 'arm': {
         if (room.phase !== 'lobby' && room.phase !== 'over') return send(conn, { t: 'err', msg: 'You can only load a file between games.' });
         if (me.role !== 'player') return;
-        const modified = Number(msg.modified);
-        me.file = { name: cleanFile(msg.name), size: Math.max(0, Number(msg.size) || 0), modified: modified > 0 ? modified : null };
+        const modified = Number(msg.modified), blind = !!msg.blind;
+        me.file = { name: cleanFile(msg.name), size: Math.max(0, Number(msg.size) || 0), modified: modified > 0 ? modified : null,
+          blind, folder: blind ? strip(msg.folder).trim().slice(0, 60) || null : null };
         me.armed = true;
         event(room, { k: 'armed', id: me.id });
         broadcastState(room);
@@ -484,7 +612,7 @@ function createHub(o = {}) {
         return;
 
       case 'stand':
-        if (room.phase !== 'lobby' || me.role !== 'player') return;
+        if (room.phase !== 'lobby' || me.role !== 'player' || room.solo) return;
         me.role = 'witness'; me.seat = -1; me.armed = false; me.file = null;
         broadcastState(room);
         return;
@@ -497,6 +625,7 @@ function createHub(o = {}) {
         if ([0, 1, 2].includes(Number(msg.spins))) s.spins = Number(msg.spins);
         if ([1, 2, 3].includes(Number(msg.rounds))) s.rounds = Number(msg.rounds);
         if ([0, 1, 2].includes(Number(msg.betrayals))) s.betrayals = Number(msg.betrayals);
+        if (room.solo && [1, 2, 3].includes(Number(msg.bots))) setBots(room, Number(msg.bots));
         broadcastState(room);
         return;
       }

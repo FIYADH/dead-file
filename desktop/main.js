@@ -4,12 +4,14 @@
   The window runs the game from ./web, which talks to the table server in the cloud.
   This process is the only part of the game that touches the disk, and it can only ever touch one file:
   the one the player chose in this app's own file dialog (or dropped on the window) and then loaded with consent.
+  Or the player picks a folder and the gun picks one file in it at random, sealed: nobody sees which until it dies.
   The page can not name any other path, and the server can not either. Any file can be bet, system files included:
   the player is warned, and plays at their own risk.
 */
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 
 const CONFIG = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8')); } catch { return {}; } })();
 const SERVER = process.env.DEADFILE_SERVER || CONFIG.server || 'http://127.0.0.1:8787';
@@ -34,7 +36,7 @@ function systemFile(full) {
   return /^ntuser\./.test(base) || /^(pagefile|hiberfil|swapfile)\.sys$/.test(base) || base === 'desktop.ini';
 }
 
-const describe = f => (f ? { name: f.name, size: f.size, modified: f.modified, system: f.system } : null);
+const describe = f => (f ? { name: f.name, size: f.size, modified: f.modified, system: f.system, blind: !!f.blind, folder: f.folder || null } : null);
 
 function stage(p) {
   if (typeof p !== 'string' || !p) throw new Error('That is not a file on this computer.');
@@ -62,6 +64,45 @@ function assertFree(full) {
 }
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
+
+// The gun chooses a file in the folder. If the folder can be counted in a few seconds every file in it has the same
+// chance; a whole drive is too big for that, so the gun walks down into it at random instead.
+// Only files that could really be deleted are chosen.
+async function randomIn(root) {
+  const t0 = Date.now(), files = [], stack = [root];
+  const deletable = p => { try { assertFree(p); return true; } catch { return false; } };
+  let counted = true;
+  while (stack.length) {
+    if (files.length >= 80000 || Date.now() - t0 > 2500) { counted = false; break; }
+    const dir = stack.pop();
+    let ents;
+    try { ents = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { continue; }
+    for (const e of ents) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) stack.push(p); else if (e.isFile()) files.push(p); // links and junctions are never followed
+    }
+  }
+  if (counted) {
+    for (let i = 0; i < 60 && files.length; i++) {
+      const k = crypto.randomInt(files.length);
+      if (deletable(files[k])) return files[k];
+      files[k] = files[files.length - 1]; files.pop();
+    }
+    return null;
+  }
+  for (let tries = 0; tries < 400 && Date.now() - t0 < 10000; tries++) {
+    let dir = root;
+    for (let depth = 0; depth < 48; depth++) {
+      let ents;
+      try { ents = (await fs.promises.readdir(dir, { withFileTypes: true })).filter(e => e.isFile() || e.isDirectory()); } catch { break; }
+      if (!ents.length) break;
+      const e = ents[crypto.randomInt(ents.length)], p = path.join(dir, e.name);
+      if (e.isFile()) { if (deletable(p)) return p; break; }
+      dir = p;
+    }
+  }
+  return null;
+}
 
 async function destroy() {
   if (!armed) return { result: 'failed', detail: 'no file was loaded' };
@@ -106,6 +147,21 @@ handle('df:pick', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Choose the file you will bet', properties: ['openFile', 'dontAddToRecent'] });
   if (r.canceled || !r.filePaths.length) return null;
   return stage(r.filePaths[0]);
+});
+handle('df:pick-random', async () => {
+  let root = TEST && process.env.DEADFILE_TEST_DIR; // dev runs only, never the installed game
+  if (!root) {
+    const r = await dialog.showOpenDialog(win, { title: 'Choose a folder. The gun picks one file in it, and you will not know which', properties: ['openDirectory', 'dontAddToRecent'] });
+    if (r.canceled || !r.filePaths.length) return null;
+    root = r.filePaths[0];
+  }
+  root = path.resolve(root);
+  const p = await randomIn(root);
+  if (!p) throw new Error('The gun found nothing in that folder it could delete. Choose another folder.');
+  stage(p);
+  staged.blind = true;
+  staged.folder = path.basename(root) || root;
+  return describe(staged);
 });
 handle('df:take-path', p => stage(p));
 handle('df:arm', () => {

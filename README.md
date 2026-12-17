@@ -1,6 +1,7 @@
 # DEAD FILE
 
-Online Russian roulette for 2 to 4 friends. Every player bets one real file from their own computer.
+Online Russian roulette, alone against masked strangers or with up to 3 friends. Every player bets one real file
+from their own computer.
 The revolver has 7 chambers. When it fires, the file of whoever it points at is deleted.
 
 It is a desktop game (an installer, a desktop icon, its own window) that plays over a server in the cloud.
@@ -43,7 +44,8 @@ desktop icon, and registers `deadfile://` links so an invite like `deadfile://jo
 ## How a game goes
 
 1. Open a table, send the invite (the button copies the code and a browser link). Up to 4 players sit; anyone else watches.
-2. Each player chooses a file (button or drag and drop), ticks the consent box and loads it.
+2. Each player chooses a file (button or drag and drop), or lets the gun choose (see below), ticks the consent box
+   and loads it.
 3. The host picks the rules and loads the gun.
 4. On your turn, **hold** the button (or space) to pull. Let go early to back out. Wait too long and the gun pulls itself.
 5. When it fires, the loser's game deletes their file at once and tells the table.
@@ -67,8 +69,17 @@ If you are the one shot, your own blood hits your eyes and runs down while your 
 `scene3d/index.js` is the source (three.js). `npm run build:scene` bundles it into `public/scene3d.js`.
 Without WebGL the page falls back to the flat 2D table in `public/scene.js` (also used with `?flat`).
 
+**Play alone.** "Play alone" on the title screen seats you with 1 to 3 strangers run by the server: hollow, the widow,
+grandfather and the rest. They hesitate, spin, turn the gun on you more often than on each other, whisper while you
+hold it, haunt you after they die and leave last words. Their files are made up; yours is not. Nobody else can join a
+solo table, and only real files count toward the gun's appetite.
+
 ## The crazy parts
 
+- **Let the gun choose.** Give it a folder and it picks one file inside at random, only ever one that could really
+  be deleted. The file is sealed: nobody sees which one, not even you. Your sheet of paper on the table is folded
+  shut with a red seal. You find out when it dies (the death screen breaks the seal) or when the game ends.
+  A small folder is counted so every file has the same chance; a whole drive is walked at random instead.
 - **Betrayal.** Aim at a friend instead of yourself. A red laser sight shows everyone who is in danger. If it fires,
   their file dies. If it clicks, the gun comes back to you and you must pull on yourself.
 - **Narrator.** A slow, deep voice calls the turns, the odds and the dead, and says goodbye to the file by name.
@@ -106,5 +117,5 @@ cd cloud && npx wrangler dev --var TIME_SCALE:0.04
 TARGET_WS=ws://127.0.0.1:8787/ws npm test  # the same games against Cloudflare's runtime
 ```
 
-Both modes, reloads, seals, fleeing, the auto-pull, betrayals and backfires, three live rounds, whispers, haunts and
-last words.
+Both modes, reloads, seals, fleeing, the auto-pull, betrayals and backfires, three live rounds, whispers, haunts,
+last words, sealed files, and solo tables played out against the strangers.

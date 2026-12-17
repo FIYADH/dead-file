@@ -562,7 +562,8 @@ window.Scene = (() => {
   /* ---------------- the burning sheet ---------------- */
   function fileMeta(f) {
     const n = f.size;
-    if (!(n >= 0)) return '';
+    if (f.sealed) return 'sealed by the gun';
+    if (n == null || !(n >= 0)) return '';
     const u = ['bytes', 'KB', 'MB', 'GB', 'TB'];
     let v = n, i = 0;
     while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }

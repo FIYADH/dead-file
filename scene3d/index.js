@@ -242,10 +242,24 @@ function build3D() {
     g.strokeStyle = '#3a332a'; g.lineWidth = 6;
     g.beginPath(); g.moveTo(50, 90); g.lineTo(100, 90); g.lineTo(126, 116); g.lineTo(126, 200); g.lineTo(50, 200); g.closePath(); g.stroke();
     g.fillStyle = '#1d1814'; g.font = "600 46px 'IBM Plex Mono', monospace";
-    const name = file ? file.name : '';
-    g.fillText(name.length > 17 ? name.slice(0, 16) + '…' : name, 160, 150);
-    g.fillStyle = '#4b4236'; g.font = "400 32px 'IBM Plex Mono', monospace";
-    g.fillText(file ? fmtSize(file.size) : '', 160, 206);
+    if (file && file.sealed) {
+      // folded shut, a blood-red seal on it: nobody knows what is inside
+      g.fillText('? ? ? ? ?', 160, 150);
+      g.fillStyle = '#4b4236'; g.font = "400 30px 'IBM Plex Mono', monospace";
+      g.fillText('sealed by the gun', 160, 206);
+      g.strokeStyle = 'rgba(40,30,22,.5)'; g.lineWidth = 3; line(g, 0, 250, 640, 250);
+      if (!stamp) {
+        g.fillStyle = '#5e0a0e'; blot(g, 470, 300, 46, '#5e0a0e');
+        g.fillStyle = '#7d1016'; g.beginPath(); g.arc(470, 300, 34, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#3b0508'; g.lineWidth = 4; g.beginPath(); g.arc(470, 300, 22, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = '#3b0508'; g.font = "700 30px 'IBM Plex Mono', monospace"; g.textAlign = 'center'; g.fillText('X', 470, 311); g.textAlign = 'left';
+      }
+    } else {
+      const name = file ? file.name : '';
+      g.fillText(name.length > 17 ? name.slice(0, 16) + '…' : name, 160, 150);
+      g.fillStyle = '#4b4236'; g.font = "400 32px 'IBM Plex Mono', monospace";
+      g.fillText(file ? fmtSize(file.size) : '', 160, 206);
+    }
     if (stamp) {
       g.save(); g.translate(330, 290); g.rotate(-0.15);
       g.strokeStyle = calm ? '#6d665d' : '#c8121e'; g.lineWidth = 9; g.strokeRect(-190, -48, 380, 96);
@@ -256,7 +270,7 @@ function build3D() {
     return c;
   }
   function fmtSize(n) {
-    if (!(n >= 0)) return '';
+    if (n == null || !(n >= 0)) return '';
     const u = ['bytes', 'KB', 'MB', 'GB', 'TB'];
     let v = n, i = 0;
     while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }

@@ -70,7 +70,7 @@
   const cleanErr = err => String((err && err.message) || err || '').replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
   function fmtSize(n) {
-    if (!(n >= 0)) return '';
+    if (n == null || !(n >= 0)) return '';
     const u = ['bytes', 'KB', 'MB', 'GB', 'TB'];
     let i = 0;
     while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
@@ -313,6 +313,7 @@
   }
 
   function applyState(s, me) {
+    for (const p of s.players) if (p.file && p.file.blind && p.file.name == null) p.file = { ...p.file, name: 'a sealed file', sealed: true };
     const fresh = !S || S.code !== s.code;
     S = s; ME = me;
     skew = s.now - Date.now();
@@ -370,8 +371,9 @@
     if (!S) return;
     $('#tCode').textContent = S.code;
     const note = $('#inviteNote');
-    note.textContent = LOCAL ? 'local test server' : '';
-    note.classList.toggle('warn', LOCAL);
+    note.textContent = S.solo ? 'solo. nobody is coming.' : LOCAL ? 'local test server' : '';
+    note.classList.toggle('warn', LOCAL && !S.solo);
+    $('#btnCopy').hidden = !!S.solo;
     document.body.dataset.phase = S.phase;
     const aiming = ['turn', 'suspense'].includes(S.phase);
     document.body.classList.toggle('targeted', aiming && S.aimId === ME && S.turnId !== ME);
@@ -417,7 +419,10 @@
     const tags = [];
     if (p.id === S.hostId) tags.push('host');
     if (isMe) tags.push('you');
-    const file = p.file
+    if (p.bot) tags.push('stranger');
+    const file = p.file && p.file.sealed
+      ? `<div class="fname sealed">${esc(p.file.name)}</div><div class="fmeta">chosen by the gun${p.file.folder ? ' in ' + esc(p.file.folder) : ''}</div>`
+      : p.file
       ? `<div class="fname" title="${esc(p.file.name)}">${esc(p.file.name)}</div><div class="fmeta">${fmtSize(p.file.size)}${p.file.modified ? ' &middot; ' + esc(ago(p.file.modified)) : ''}</div>`
       : '<div class="fname none">no file yet</div><div class="fmeta">empty hands</div>';
     const st = stampFor(p);
@@ -556,6 +561,15 @@
       if (needGrip === 'lost') return msg('lost', 'this browser forgot your file.', '<button type="button" class="btn" data-act="disarm">choose it again</button>');
       return msg('loaded', `<b>${esc(me.file ? me.file.name : '')}</b> is in the gun.`, 'waiting for the others. <button type="button" class="link" data-act="disarm">take it out</button>');
     }
+    if (pickedFile && pickedFile.blind) {
+      return `<div class="stake">
+        <div class="kicker">your bet</div>
+        <div class="slip">${FILE_ICON}<div><div class="fname sealed">a sealed file</div><div class="fmeta">the gun chose it${pickedFile.folder ? ' in ' + esc(pickedFile.folder) : ''}</div></div></div>
+        <p class="sys-warn">the gun picked one file in ${pickedFile.folder ? '<b>' + esc(pickedFile.folder) + '</b>' : 'that folder'} and sealed it. nobody sees which, not even you. you find out when it dies, or when the game ends.</p>
+        <label class="consent"><input type="checkbox" id="consent"${consent ? ' checked' : ''}><span>if the gun fires on me, whatever it chose is deleted for good. no recycle bin, no undo.</span></label>
+        <div class="row"><button type="button" class="btn btn-blood" data-act="arm"${consent ? '' : ' disabled'}>load it into the gun</button><button type="button" class="link" data-act="random">let it choose again</button><button type="button" class="link" data-act="pick">choose a file myself</button></div>
+      </div>`;
+    }
     if (pickedFile) {
       return `<div class="stake">
         <div class="kicker">your bet</div>
@@ -568,8 +582,8 @@
     return `<div class="stake">
       <div class="kicker">your bet</div>
       <div class="msg-big">choose the file you will bet.</div>
-      <div class="row"><button type="button" class="btn" data-act="pick">choose a file</button><span class="fine">or drop it anywhere on this page</span></div>
-      <p class="fine">it never leaves your computer. close it in other programs first, or it can not be deleted.</p>
+      <div class="row"><button type="button" class="btn" data-act="pick">choose a file</button><button type="button" class="btn btn-ghost" data-act="random">let the gun choose</button></div>
+      <p class="fine">drop a file anywhere on this page, or give the gun a folder: it picks one file in it at random and keeps it sealed. it never leaves your computer.</p>
     </div>`;
   }
 
@@ -582,6 +596,7 @@
     const hostP = S.players.find(p => p.id === S.hostId) || S.witnesses.find(w => w.id === S.hostId);
     const label = n < 2 ? 'waiting for players' : can ? 'load the gun' : `${ready} of ${n} loaded`;
     return `<div class="rules">
+      ${S.solo ? `<div class="rule"><span class="rule-k">strangers</span>${seg('bots', [[1, '1'], [2, '2'], [3, '3']])}</div>` : ''}
       <div class="rule"><span class="rule-k">when it fires</span>${seg('mode', [['one', 'game ends'], ['last', 'last one standing']])}</div>
       <div class="rule"><span class="rule-k">live rounds</span>${seg('rounds', [[1, '1'], [2, '2'], [3, '3']])}</div>
       <div class="rule"><span class="rule-k">pull timer</span>${seg('turnSec', [[10, '10s'], [20, '20s'], [30, '30s']])}</div>
@@ -974,7 +989,7 @@
   /* ---------------- your file ---------------- */
   function stageNative(f) {
     pickedHandle = 'native';
-    pickedFile = { name: f.name, size: f.size, lastModified: f.modified, system: !!f.system };
+    pickedFile = { name: f.name, size: f.size, lastModified: f.modified, system: !!f.system, blind: !!f.blind, folder: f.folder || null };
     consent = false;
     SFX.clack();
     render();
@@ -993,6 +1008,43 @@
     } catch (err) {
       if (err && err.name !== 'AbortError') toast(err.message || 'That file could not be opened.');
     }
+  }
+
+  // the gun chooses: one file somewhere in a folder, sealed until it dies or the game ends
+  let choosing = false;
+  async function pickRandom() {
+    if (!CAN_STAKE || choosing) return;
+    choosing = true;
+    try {
+      if (NATIVE) {
+        try { const f = await NATIVE.pickRandom(); if (f) { stageNative(f); SFX.spin(0.9, 10); } }
+        catch (err) { toast(cleanErr(err) || 'The gun could not choose.'); }
+        return;
+      }
+      if (typeof window.showDirectoryPicker !== 'function') { toast('This browser can not hand over a folder. Choose a file yourself.'); return; }
+      let dir;
+      try { dir = await window.showDirectoryPicker({ id: 'deadfile-dir', mode: 'readwrite' }); }
+      catch (err) { if (err && err.name !== 'AbortError') toast(err.message || 'That folder could not be opened.'); return; }
+      const found = [], t0 = Date.now();
+      const walk = async (d, depth) => {
+        try {
+          for await (const h of d.values()) {
+            if (found.length >= 50000 || Date.now() - t0 > 4000) return;
+            if (h.kind === 'file') found.push(h); else if (depth < 40) await walk(h, depth + 1);
+          }
+        } catch { /* a corner the browser can not read */ }
+      };
+      await walk(dir, 0);
+      if (!found.length) { toast('The gun found nothing in that folder.'); return; }
+      const r = new Uint32Array(1); crypto.getRandomValues(r);
+      const h = found[r[0] % found.length];
+      const f = await h.getFile();
+      pickedHandle = h;
+      pickedFile = { name: f.name, size: f.size, lastModified: f.lastModified, blind: true, folder: dir.name };
+      consent = false;
+      SFX.spin(0.9, 10);
+      render();
+    } finally { choosing = false; }
   }
 
   async function takePicked(h) {
@@ -1015,7 +1067,7 @@
       flyToGun($('#actA .slip'));
       pendingArm = 'native';
       needGrip = null;
-      send({ t: 'arm', name: f.name, size: f.size, modified: f.modified });
+      send({ t: 'arm', name: f.name, size: f.size, modified: f.modified, blind: !!f.blind, folder: f.folder || '' });
       pickedHandle = null; pickedFile = null; consent = false;
       return;
     }
@@ -1027,7 +1079,7 @@
     pendingArm = pickedHandle;
     needGrip = null;
     idb.set(token, pickedHandle);
-    send({ t: 'arm', name: pickedFile.name, size: pickedFile.size, modified: pickedFile.lastModified });
+    send({ t: 'arm', name: pickedFile.name, size: pickedFile.size, modified: pickedFile.lastModified, blind: !!pickedFile.blind, folder: pickedFile.folder || '' });
     pickedHandle = null;
     pickedFile = null;
     consent = false;
@@ -1145,6 +1197,7 @@
     if (e.by && e.by !== ME) await line(`> ${nameOf(e.by)} aimed at you`);
     await line('> trigger pulled');
     await line(`> chamber ${mod7(cyl.pos) + 1}: live`);
+    if (e.file && e.file.blind) await line(`> breaking the seal${e.file.folder ? ' on ' + e.file.folder : ''}: it was ${name}`, 700);
     await line(`> deleting ${name}`, 200);
     const r = await destroyFile();
     if (r.result === 'deleted' || r.result === 'wiped') Scene.burnAlone($('#deadBurn'), e.file);
@@ -1299,6 +1352,7 @@
     SFX.unlock();
     switch (b.dataset.act) {
       case 'pick': pickFile(); break;
+      case 'random': pickRandom(); break;
       case 'arm': armFile(); break;
       case 'disarm':
         fileHandle = null; pendingArm = null; gripHandle = null; needGrip = null; restoreTried = false;
@@ -1422,6 +1476,7 @@
   }));
   $('#btnCreate').addEventListener('click', () => go('create'));
   $('#btnJoin').addEventListener('click', () => go('join'));
+  $('#btnSolo').addEventListener('click', () => go('solo'));
 
   function tryJoin() {
     if (!pendingJoin || !connected) return;
@@ -1450,11 +1505,14 @@
     localStorage.setItem('df_name', name);
     const code = codeIn.value.trim();
     if (kind === 'join' && code.length < 4) { codeIn.focus(); toast('A table code has 4 characters.'); return; }
+    if (kind === 'solo' && !CAN_STAKE) { toast('Solo needs a file to bet. Use the desktop game, or Chrome or Edge on a computer.'); return; }
     if (!ws || ws.readyState !== 1) { toast('Still connecting to the table server…'); return; }
     tc.pos += 14 + Math.floor(Math.random() * 7);
     tc.api.rotate(tc.pos, 900, 'cubic-bezier(.15,.6,.2,1)');
     SFX.spin(0.9, 10);
-    send(kind === 'create' ? { t: 'create', name, capable: CAN_STAKE } : { t: 'join', name, code, capable: CAN_STAKE });
+    send(kind === 'create' ? { t: 'create', name, capable: CAN_STAKE }
+      : kind === 'solo' ? { t: 'solo', name, capable: CAN_STAKE, bots: 2 }
+      : { t: 'join', name, code, capable: CAN_STAKE });
   }
 
   /* ---------------- disclaimer ---------------- */
@@ -1530,5 +1588,5 @@
   requestAnimationFrame(frame);
 
   // a small door for testing and for the curious: it can only send what the page itself can send
-  window.DEADFILE = { send, get state() { return S; } };
+  window.DEADFILE = { send, get state() { return S; }, get me() { return ME; } };
 })();
