@@ -285,6 +285,13 @@ window.SFX = (() => {
     tone({ t, f: 90, f2: 42, dur: 0.35, type: 'sine', peak: 0.7, a: 0.004, wet: 0.4 });
     noise({ t, dur: 0.18, type: 'lowpass', f: 380, q: 1, peak: 0.45, wet: 0.4 });
   }
+  // one drop of blood reaching the floor
+  function drip() {
+    if (!ok()) return;
+    const t = now(), f = 1500 + Math.random() * 900;
+    tone({ t, f, f2: f * 0.55, dur: 0.06, type: 'sine', peak: 0.05, a: 0.002, wet: 0.6 });
+    noise({ t, dur: 0.02, type: 'bandpass', f: 3000, q: 4, peak: 0.03 });
+  }
   // the file catching and burning
   function burn(sec = 3.6) {
     if (!ok()) return;
@@ -306,7 +313,7 @@ window.SFX = (() => {
   return {
     unlock, heart, droneOn, onBeat: fn => beatListeners.push(fn),
     cockHalf, cockFull, release, dryFire, bang, spin, advance, clack, tension, tensionLevel,
-    tick, key, type, glitch, impact, knock, whisper, haunt, aim, splat, thud, burn,
+    tick, key, type, glitch, impact, knock, whisper, haunt, aim, splat, thud, burn, drip,
     setMuted, get muted() { return muted; }
   };
 })();

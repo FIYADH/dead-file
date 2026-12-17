@@ -40,7 +40,7 @@ function build3D() {
   const chairs = [];
   let danger = 0, timerF = null, shake = 0, aberr = 0, swing = { x: 0, z: 0, vx: 0, vz: 0 }, flicker = 0;
   let camState = { yaw: 0, pitch: 0, mx: 0, my: 0, deadT: -1 };
-  let gun, blood, fire, smoke, decals, decalCount = 0;
+  let gun, blood, fire, smoke, decals, decalCount = 0, dust, beam;
   const burns = [];
   const fireLights = [];
 
@@ -180,11 +180,25 @@ function build3D() {
     return c;
   }
 
-  function fabricTex(tint) {
+  function fabricTex(tint, stained) {
     const [c, g] = cnv(512, 512);
     g.fillStyle = tint; g.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${rand(0.02, 0.06)})`; g.fillRect(rand(0, 512), rand(0, 512), rand(1, 3), rand(4, 14)); }
-    grime(g, 512, 512, 18, 0.35);
+    // old sweat and damp running down the cloth
+    for (let i = 0; i < 26; i++) {
+      const x = rand(0, 512), w = rand(6, 30), y = rand(-100, 300), gr = g.createLinearGradient(0, y, 0, y + rand(140, 380));
+      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.3, `rgba(0,0,0,${rand(0.12, 0.3)})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(x, y, w, 400);
+    }
+    grime(g, 512, 512, 22, 0.45);
+    if (stained) {
+      // blood that dried there long ago
+      for (let i = 0; i < 5; i++) {
+        const x = rand(40, 470), y = rand(60, 420);
+        blot(g, x, y, rand(14, 40), `rgba(${rand(40, 62) | 0},${rand(6, 12) | 0},6,${rand(0.4, 0.7)})`);
+        for (let k = 0; k < 3; k++) drip(g, x + rand(-14, 14), y, rand(40, 140), rand(2, 5), `rgba(48,8,6,${rand(0.35, 0.6)})`);
+      }
+    }
     return tex(c, { repeat: 2 });
   }
 
@@ -350,6 +364,14 @@ function build3D() {
     lampLight.shadow.normalBias = 0.02;
     lampLight.shadow.camera.near = 0.1; lampLight.shadow.camera.far = 6;
     lamp.add(lampLight);
+    // the beam itself, faint in the dark
+    beam = new THREE.Mesh(new THREE.ConeGeometry(1.08, 1.4, 48, 1, true), new THREE.ShaderMaterial({
+      uniforms: { uOp: { value: 0.06 } },
+      vertexShader: 'varying float vY; varying vec3 vN; varying vec3 vV; void main(){ vY = position.y; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform float uOp; varying float vY; varying vec3 vN; varying vec3 vV; void main(){ float h = clamp(0.5 + vY / 1.4, 0.0, 1.0); float f = pow(abs(dot(vN, vV)), 1.5); gl_FragColor = vec4(vec3(1.0, 0.82, 0.6) * uOp * h * h * f, 1.0); }',
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+    }));
+    beam.position.y = -0.07 - 0.7; lamp.add(beam);
     const tgt = new THREE.Object3D(); tgt.position.set(0, -2, 0); lamp.add(tgt); lampLight.target = tgt;
     fillLight = new THREE.HemisphereLight(0x3a3a48, 0x1a0e08, 0.55);
     scene.add(fillLight);
@@ -390,7 +412,10 @@ function build3D() {
     flash.scale.set(0.3, 0.3, 1); muzzle.add(flash);
     const flashLight = new THREE.PointLight(0xffb060, 0, 5, 2); muzzle.add(flashLight);
     // a gloved hand that comes with the gun when someone holds it
-    const fist = makeHand(true); fist.position.set(-0.02, -0.032, 0); fist.rotation.set(0, -Math.PI / 2, 0); g.add(fist);
+    const fist = makeHand(true);
+    { const Yh = v3(0, 0, 1), Zh = v3(0.9, -0.42, 0).normalize(), Xh = new THREE.Vector3().crossVectors(Yh, Zh);
+      fist.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(Xh, Yh, Zh)); fist.position.set(-0.03, -0.035, 0.024); }
+    g.add(fist);
     g.position.set(0, TABLE_Y + 0.016, 0);
     g.quaternion.setFromEuler(new THREE.Euler(Math.PI / 2, 0.4, 0));
     scene.add(g);
@@ -416,33 +441,122 @@ function build3D() {
   }
 
   /* ======================= people ======================= */
-  const gloveMat = new THREE.MeshStandardMaterial({ color: 0x0d0c0c, roughness: 0.42, metalness: 0.05 });
-  function makeHand(fist) {
-    const h = new THREE.Group();
-    const palm = new THREE.Mesh(new RoundedBoxGeometry(0.082, 0.03, 0.095, 2, 0.012), gloveMat); palm.castShadow = true; h.add(palm);
-    for (let i = 0; i < 4; i++) {
-      const x = -0.03 + i * 0.02;
-      if (fist) {
-        const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.03, 4, 8), gloveMat);
-        f.position.set(x, -0.022, 0.05); f.rotation.x = Math.PI / 2 + 0.9; h.add(f);
-        const f2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.0095, 0.02, 4, 8), gloveMat);
-        f2.position.set(x, -0.045, 0.03); f2.rotation.x = 0.2; h.add(f2);
-      } else {
-        const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0095, 0.05 - Math.abs(i - 1.5) * 0.008, 4, 8), gloveMat);
-        f.position.set(x, -0.004, 0.075); f.rotation.x = Math.PI / 2 + 0.25; f.castShadow = true; h.add(f);
-      }
+  // a height map painted on a canvas, turned into a normal map
+  function normalFromHeight(W, H, paint, strength = 2) {
+    const [c, g] = cnv(W, H);
+    g.fillStyle = '#808080'; g.fillRect(0, 0, W, H);
+    paint(g, W, H);
+    const src = g.getImageData(0, 0, W, H).data, out = g.createImageData(W, H), d = out.data;
+    const hAt = (x, y) => src[(((y + H) % H) * W + ((x + W) % W)) * 4] / 255;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const dx = (hAt(x + 1, y) - hAt(x - 1, y)) * strength, dy = (hAt(x, y + 1) - hAt(x, y - 1)) * strength;
+      const l = Math.hypot(dx, dy, 1), i = (y * W + x) * 4;
+      d[i] = (-dx / l * 0.5 + 0.5) * 255; d[i + 1] = (-dy / l * 0.5 + 0.5) * 255; d[i + 2] = (1 / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
     }
-    const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.035, 4, 8), gloveMat);
-    th.position.set(0.048, -0.006, 0.02); th.rotation.set(Math.PI / 2, 0, -0.7); h.add(th);
+    g.putImageData(out, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+  }
+  const clothNormal = normalFromHeight(512, 512, (g, W, H) => {
+    for (let y = 0; y < H; y += 2) { g.fillStyle = `rgba(255,255,255,${rand(0.05, 0.14)})`; g.fillRect(0, y, W, 1); }
+    for (let x = 0; x < W; x += 2) { g.fillStyle = `rgba(0,0,0,${rand(0.05, 0.12)})`; g.fillRect(x, 0, 1, H); }
+    for (let i = 0; i < 34; i++) {
+      const gr = g.createLinearGradient(-20, 0, 20, 0);
+      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, Math.random() < 0.5 ? 'rgba(255,255,255,.4)' : 'rgba(0,0,0,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.save(); g.translate(rand(0, W), rand(0, H)); g.rotate(rand(-0.35, 0.35)); g.fillStyle = gr; g.fillRect(-20, -H * 0.35, 40, H * 0.7); g.restore();
+    }
+  }, 3);
+  clothNormal.repeat.set(3, 2);
+  const leatherNormal = normalFromHeight(256, 256, (g, W, H) => {
+    for (let i = 0; i < 110; i++) {
+      g.strokeStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.45)' : 'rgba(0,0,0,.45)'; g.lineWidth = rand(1, 3);
+      const x = rand(0, W), y = rand(0, H), a = rand(-0.4, 0.4);
+      line(g, x, y, x + Math.cos(a) * rand(10, 40), y + Math.sin(a) * rand(4, 12));
+    }
+  }, 2.5);
+  const gloveMat = new THREE.MeshStandardMaterial({ color: 0x110f0e, roughness: 0.36, metalness: 0.04, normalMap: leatherNormal, normalScale: new THREE.Vector2(0.7, 0.7) });
+
+  // a leather-gloved hand. +z is where the fingers point, +y is the back of the hand. Fingers have three joints.
+  function makeHand(grip) {
+    const h = new THREE.Group();
+    const palm = new THREE.Mesh(new RoundedBoxGeometry(0.078, 0.026, 0.082, 3, 0.011), gloveMat); palm.castShadow = true; h.add(palm);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.035, 0.055, 18), gloveMat);
+    cuff.rotation.x = Math.PI / 2; cuff.position.z = -0.058; cuff.castShadow = true; h.add(cuff);
+    const xs = [-0.027, -0.009, 0.009, 0.027], lens = [0.037, 0.045, 0.047, 0.043];
+    const bends = grip ? [1.25, 1.35, 0.95] : [0.2, 0.3, 0.2];
+    xs.forEach((x, i) => {
+      let parent = new THREE.Group(); parent.position.set(x, -0.002, 0.039); h.add(parent);
+      let r = 0.0092;
+      [0.45, 0.32, 0.23].forEach((f, j) => {
+        const seg = new THREE.Group(); seg.rotation.x = bends[j] + (grip ? 0 : rand(-0.1, 0.1)); parent.add(seg);
+        const len = lens[i] * f;
+        const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.001, len - r), 3, 8), gloveMat);
+        m.rotation.x = Math.PI / 2; m.position.z = len / 2; m.castShadow = true; seg.add(m);
+        const next = new THREE.Group(); next.position.z = len; seg.add(next);
+        parent = next; r *= 0.9;
+      });
+    });
+    let tp = new THREE.Group(); tp.position.set(0.04, -0.006, -0.008); tp.rotation.set(grip ? 0.5 : 0.25, grip ? 0.9 : 0.75, 0); h.add(tp);
+    for (const [len, b] of [[0.03, 0], [0.026, grip ? 0.6 : 0.25]]) {
+      const seg = new THREE.Group(); seg.rotation.x = b; tp.add(seg);
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, len - 0.0105, 3, 8), gloveMat);
+      m.rotation.x = Math.PI / 2; m.position.z = len / 2; seg.add(m);
+      const n = new THREE.Group(); n.position.z = len; seg.add(n); tp = n;
+    }
     return h;
   }
 
-  const TORSO_GEO = (() => {
-    const p = [[0, 0], [0.14, 0], [0.145, 0.08], [0.15, 0.2], [0.17, 0.31], [0.19, 0.39], [0.185, 0.44], [0.13, 0.5], [0.065, 0.53], [0, 0.54]].map(([r, y]) => new THREE.Vector2(r, y));
-    return new THREE.LatheGeometry(p, 40);
-  })();
+  // a heavy cloak over a hunched body: folds below, a bowed upper back, shoulders rolled forward
+  function cloakGeometry(seed) {
+    const prof = [[0.25, -0.08], [0.255, 0.0], [0.228, 0.09], [0.19, 0.2], [0.188, 0.3], [0.2, 0.37], [0.207, 0.42], [0.19, 0.46], [0.135, 0.49], [0.085, 0.515], [0.06, 0.55], [0.054, 0.6]];
+    const geo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 72);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const a = Math.atan2(x, z);
+      const low = Math.max(0, Math.min(1, (0.42 - y) / 0.5));
+      let k = 1 + (Math.sin(a * 9 + seed) * 0.03 + Math.sin(a * 17 + seed * 2.3) * 0.015 + Math.sin(a * 5 + y * 20 + seed) * 0.012) * low;
+      const back = Math.max(0, -Math.cos(a));
+      k += back * 0.16 * Math.exp(-(((y - 0.38) / 0.09) ** 2));
+      k += Math.abs(Math.sin(a)) * 0.1 * Math.exp(-(((y - 0.43) / 0.05) ** 2));
+      x *= k; z *= k;
+      z += 0.035 * Math.exp(-(((y - 0.45) / 0.08) ** 2)) * (1 - back);
+      // the chest caves in under the rolled shoulders
+      const front = Math.max(0, Math.cos(a));
+      z *= 1 - 0.16 * front * front * Math.exp(-(((y - 0.3) / 0.1) ** 2));
+      // a long crease down from each collarbone
+      x += Math.sin(a) * 0.012 * Math.exp(-(((Math.abs(a) - 0.55) / 0.12) ** 2)) * Math.max(0, Math.min(1, (y + 0.05) / 0.4));
+      pos.setXYZ(i, x, y, z * 0.74);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+  // a sleeve: an open, wrinkled tube. The +y end is the far end of the limb.
+  function sleeveGeometry(rFar, rNear, len, seed) {
+    const g = new THREE.CylinderGeometry(rFar, rNear, len, 22, 8, true);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), a = Math.atan2(x, z);
+      const k = 1 + Math.sin(a * 6 + y * 40 + seed) * 0.06 + Math.sin(a * 11 + seed) * 0.03 + Math.sin(y * 70 + a * 2) * 0.025;
+      pos.setXYZ(i, x * k, y, z * k);
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+  function hoodGeometry() {
+    const g = new THREE.SphereGeometry(0.13, 40, 28, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9, 0, Math.PI * 0.7);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const v = v3(pos.getX(i), pos.getY(i), pos.getZ(i));
+      v.multiplyScalar(1 + Math.sin(v.x * 60 + v.y * 25) * 0.025 + Math.sin(v.y * 70) * 0.015);
+      pos.setXYZ(i, v.x, v.y * 1.14 + 0.05, v.z - 0.012);
+    }
+    g.computeVertexNormals();
+    return g;
+  }
   const LOOKS = ['sack', 'doll', 'gas', 'wrap'];
-  const COATS = ['#3c362e', '#2c3038', '#34302a', '#38322c'];
+  const COATS = ['#221e1a', '#1c1e22', '#201c18', '#231e1a'];
 
   class Figure {
     constructor(id, li, isMe) {
@@ -453,34 +567,37 @@ function build3D() {
       this.hold = 0; this.holdTarget = 0; this.holdRamp = 0;
       this.breath = rand(0, 6); this.dead = false; this.deadT = 0; this.shut = 0; this.wide = 0; this.snap = v3();
       this.hand = null; this.gunAxis = v3(0, 0, 1); this.alive = true; this.gone = false; this.op = 1;
-      const coat = new THREE.MeshStandardMaterial({ map: fabricTex(COATS[li]), roughness: 0.95 });
+      const coat = new THREE.MeshStandardMaterial({ map: fabricTex(COATS[li], true), normalMap: clothNormal, normalScale: new THREE.Vector2(1.9, 1.9), roughness: 0.93, side: THREE.DoubleSide });
       this.coat = coat;
       this.chair = makeChair(); this.root.add(this.chair);
       this.torso = new THREE.Group(); this.torso.position.set(0, 0.5, -0.05); this.root.add(this.torso);
-      const body = new THREE.Mesh(TORSO_GEO, coat); body.scale.set(1, 1, 0.64); body.castShadow = true; body.receiveShadow = true; this.torso.add(body);
-      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.12, 0.09, 24, 1, true), coat); collar.position.set(0, 0.52, 0.005); collar.castShadow = true; this.torso.add(collar);
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.05, 0.12, 16), new THREE.MeshStandardMaterial({ color: 0x15110e, roughness: 0.8 }));
+      const body = new THREE.Mesh(cloakGeometry(li * 1.7 + 0.3), coat); body.castShadow = true; body.receiveShadow = true; this.torso.add(body);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.12, 16), new THREE.MeshStandardMaterial({ color: 0x15110e, roughness: 0.8 }));
       neck.position.set(0, 0.58, 0.015); this.torso.add(neck);
       this.head = new THREE.Group(); this.head.position.set(0, 0.62, 0.025); this.torso.add(this.head);
       this.buildHead();
-      this.bodyParts = [body, collar, neck, this.head];
+      if (this.look === 'gas' || this.look === 'wrap') {
+        const hood = new THREE.Mesh(hoodGeometry(), coat); hood.castShadow = true; this.head.add(hood);
+      }
+      this.bodyParts = [body, neck, this.head];
       // legs under the table
       for (const s of [-1, 1]) {
         const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.34, 4, 10), coat); th.rotation.x = Math.PI / 2; th.position.set(s * 0.1, 0.5, 0.15); th.castShadow = true; this.root.add(th);
         const sh = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.38, 4, 10), coat); sh.position.set(s * 0.1, 0.26, 0.34); this.root.add(sh);
       }
       // arms: [right (the gun arm), left]
-      this.arms = [0, 1].map(() => {
-        const up = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, L1 - 0.092, 4, 12), coat);
-        const fo = new THREE.Mesh(new THREE.CapsuleGeometry(isMe ? 0.03 : 0.04, L2 - (isMe ? 0.06 : 0.08), 4, 12), coat);
-        up.castShadow = fo.castShadow = true;
+      this.arms = [0, 1].map(k => {
+        const up = new THREE.Mesh(sleeveGeometry(0.046, 0.056, L1 + 0.03, li + k * 3), coat);
+        const fo = new THREE.Mesh(sleeveGeometry(isMe ? 0.044 : 0.054, isMe ? 0.036 : 0.044, L2 * 0.88, li * 2 + k), coat);
+        const elbow = new THREE.Mesh(new THREE.SphereGeometry(isMe ? 0.038 : 0.046, 16, 12), coat);
+        up.castShadow = fo.castShadow = elbow.castShadow = true;
         const flat = makeHand(false);
-        scene.add(up, fo, flat);
-        return { up, fo, flat, hand: v3(), elbow: v3(), handT: v3(), init: false };
+        scene.add(up, fo, elbow, flat);
+        return { up, fo, elbowBall: elbow, flat, hand: v3(), elbow: v3(), handT: v3(), init: false };
       });
       // things on the table
       this.paperMat = null; this.paper = null; this.paperInfo = '';
-      this.pool = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshStandardMaterial({ color: 0x55030c, roughness: 0.08, metalness: 0.1, transparent: true, alphaMap: blobTex(), polygonOffset: true, polygonOffsetFactor: -2 }));
+      this.pool = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshStandardMaterial({ color: 0x52030c, roughness: 0.05, metalness: 0.1, envMapIntensity: 1.4, transparent: true, alphaMap: blobTex(), polygonOffset: true, polygonOffsetFactor: -2 }));
       this.pool.rotation.x = -Math.PI / 2; this.pool.visible = false; this.pool.scale.setScalar(0.001); scene.add(this.pool);
       this.poolR = 0;
       // the name plate
@@ -586,6 +703,8 @@ function build3D() {
       for (let i = 0; i < 4; i++) splat(g, u * W + rand(-60, 60), v * H + rand(-40, 40), rand(14, 34), `rgba(${rand(80, 130) | 0},4,8,.95)`);
       for (let i = 0; i < 6; i++) drip(g, u * W + rand(-60, 60), v * H + rand(-20, 30), rand(60, 180), rand(3, 7));
       splat(g, W * 0.25 + rand(-30, 30), H * 0.55, 18, 'rgba(110,6,10,.9)');
+      this.maskDrips = Array.from({ length: 9 }, () => ({ x: (Math.random() < 0.6 ? u : 0.25) * W + rand(-70, 70), y: v * H + rand(-10, 40), len: 0, max: rand(80, 230), w: rand(2.5, 6), speed: rand(18, 45) }));
+      this.maskDripT = 0;
       this.maskTex.needsUpdate = true;
     }
 
@@ -681,7 +800,7 @@ function build3D() {
 
   function removeFig(f) {
     scene.remove(f.root, f.pool);
-    for (const a of f.arms) scene.remove(a.up, a.fo, a.flat);
+    for (const a of f.arms) scene.remove(a.up, a.fo, a.flat, a.elbowBall);
     if (f.paper) scene.remove(f.paper);
     if (f.ash) scene.remove(f.ash);
     f.label.remove();
@@ -718,10 +837,11 @@ function build3D() {
     swing.vx += dir.z * 1.4 + rand(-0.5, 0.5); swing.vz += -dir.x * 1.4 + rand(-0.5, 0.5);
     if (!v) return;
     const head = v.headWorld();
-    burstBlood(head.clone().addScaledVector(dir, 0.06), dir);
+    if (v.isMe) { paintLens(); burstBlood(head.clone().addScaledVector(dir, 0.3), dir, true); }
+    else burstBlood(head.clone().addScaledVector(dir, 0.06), dir);
     const local = v.head.worldToLocal(head.clone().addScaledVector(dir, 0.2)).sub(v.headC);
     v.bloodyMask(local);
-    v.snap.copy(dir).multiplyScalar(0.5);
+    v.snapV = (v.snapV || v3()).copy(dir).multiplyScalar(7);
     kill(v, false);
     if (victimId === ME) camState.deadT = 0;
     if (window.SFX && SFX.splat) setTimeout(() => SFX.splat(), 90);
@@ -733,7 +853,9 @@ function build3D() {
     if (gun.holder === f) setTimeout(() => { if (gun.holder === f) { release(); dropGun(f); } }, quiet ? 0 : 140);
   }
   function revive(f) {
-    f.dead = false; f.poolR = 0; f.pool.visible = false; f.lean = 0.2; f.snap.set(0, 0, 0);
+    f.dead = false; f.poolR = 0; f.pool.visible = false; f.beats = undefined; f.lean = 0.24; f.snap.set(0, 0, 0); if (f.snapV) f.snapV.set(0, 0, 0); f.deadT = 0; f.maskDrips = null; f.runDir = null; f.runT = 0;
+    if (f.run) f.run.visible = false;
+    if (f.floorPool) f.floorPool.scale.setScalar(0.001);
     f.maskCanvas = maskCanvas(f.look); f.maskTex.image = f.maskCanvas; f.maskTex.needsUpdate = true;
     if (f.paperU) f.paperU.uBurn.value = 0;
     if (f.ash) f.ash.visible = false;
@@ -753,8 +875,9 @@ function build3D() {
 
   function reset() {
     for (const f of figs.values()) revive(f);
-    blood.list.length = 0; fire.list.length = 0; smoke.list.length = 0;
+    drops.length = 0; fire.list.length = 0; smoke.list.length = 0;
     decalCount = 0; decals.count = 0;
+    for (const m of splatMeshes) { m.count = 0; m.instanceMatrix.needsUpdate = true; }
     for (const l of fireLights) { l.intensity = 0; l.userData.busy = false; }
     burns.length = 0;
     release(); gun.dropped = false;
@@ -786,21 +909,190 @@ function build3D() {
   }
 
   /* ======================= blood, fire, smoke ======================= */
-  const BLOOD = [0.32, 0.004, 0.01];
-  function burstBlood(at, dir) {
-    const n = reduced ? 50 : 420;
+  const drops = [];
+  let dropMesh = null;
+  const splatMeshes = [];
+  // your own blood on your eyes: painted once per death, shown through the last pass
+  let lensCanvas = null, lensTex = null, lensDrips = [];
+  function paintLens() {
+    if (!lensCanvas) { lensCanvas = cnv(512, 512)[0]; lensTex = new THREE.CanvasTexture(lensCanvas); if (fxPass) fxPass.uniforms.tLens.value = lensTex; }
+    const g = lensCanvas.getContext('2d');
+    g.clearRect(0, 0, 512, 512);
+    g.filter = 'blur(1.2px)';
+    lensDrips = [];
+    const side = Math.random() < 0.5 ? 1 : -1;
+    for (let i = 0; i < 5; i++) {
+      const x = 256 + side * rand(30, 250), y = rand(30, 360), r = rand(9, 30), a0 = rand(0, Math.PI * 2);
+      // the fine spray thrown out one way from each hit
+      for (let k = 0; k < 160; k++) {
+        const a = a0 + rand(-1, 1), t = Math.pow(Math.random(), 1.7), d = r * (0.7 + t * 3.6);
+        g.fillStyle = `rgba(${rand(110, 180) | 0},0,0,${rand(0.3, 0.9)})`;
+        g.beginPath(); g.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 0.4 + rand(0.3, 2.4) * (1 - t * 0.8), 0, Math.PI * 2); g.fill();
+      }
+      // the hit itself: a ragged stain pulled out the way it flew, with a few tails
+      g.fillStyle = `rgba(${rand(110, 160) | 0},0,0,${rand(0.82, 0.95)})`;
+      g.beginPath();
+      const ph = rand(0, 6);
+      for (let j = 0; j <= 48; j++) {
+        const a = j / 48 * Math.PI * 2, rr = r * (0.8 + 0.16 * Math.sin(a * 3 + ph) + 0.08 * Math.sin(a * 7 + ph * 2)) * (1 + 0.6 * Math.max(0, Math.cos(a - a0)) ** 3);
+        j ? g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      }
+      g.fill();
+      for (let k = 0; k < 4; k++) {
+        const a = a0 + rand(-0.5, 0.5), d = r * rand(1.4, 2.6), w = rand(1.5, 4);
+        g.beginPath(); g.ellipse(x + Math.cos(a) * d, y + Math.sin(a) * d, w * rand(2, 4), w, a, 0, Math.PI * 2); g.fill();
+      }
+      if (r > 15) for (let k = 0; k < (r > 24 ? 2 : 1); k++) lensDrips.push({ x: x + rand(-r, r) * 0.5, y: y + r * 0.4, len: 0, max: rand(70, 280), w: rand(2.2, 4.8), sp: rand(90, 220) });
+    }
+    g.filter = 'none';
+    lensTex.needsUpdate = true;
+  }
+  // the drips run down while you fall
+  function stepLens(dt) {
+    if (!lensDrips.length) return;
+    const g = lensCanvas.getContext('2d');
+    g.strokeStyle = 'rgba(130,0,0,.95)'; g.fillStyle = 'rgba(130,0,0,.95)'; g.lineCap = 'round';
+    let grew = false;
+    for (const d of lensDrips) {
+      if (d.len >= d.max) continue;
+      const step = Math.min(d.max - d.len, dt * d.sp * (1 - d.len / d.max * 0.7));
+      const w = d.w * (1 - d.len / d.max * 0.55), nx = d.x + rand(-0.7, 0.7);
+      g.lineWidth = w; g.beginPath(); g.moveTo(d.x, d.y + d.len); d.len += step; g.lineTo(nx, d.y + d.len); g.stroke();
+      d.x = nx; grew = true;
+      if (d.len >= d.max) { g.beginPath(); g.ellipse(d.x, d.y + d.len + w * 0.3, w * 0.75, w, 0, 0, Math.PI * 2); g.fill(); }
+    }
+    if (grew) lensTex.needsUpdate = true; else lensDrips = [];
+  }
+  function burstBlood(at, dir, mine) {
+    const n = reduced ? 60 : 640;
     for (let i = 0; i < n; i++) {
-      const spread = Math.random() < 0.8 ? 0.55 : 1.3;
-      const d = dir.clone().add(v3(rand(-spread, spread), rand(-spread * 0.6, spread), rand(-spread, spread))).normalize();
-      const sp = rand(1.2, 5.5);
-      const sz = rand(0.007, 0.02);
-      blood.add({ x: at.x, y: at.y, z: at.z, vx: d.x * sp, vy: d.y * sp + rand(0, 1.2), vz: d.z * sp, t: 0, life: 3, r: rand(0.005, 0.016), color: () => BLOOD, alpha: () => 0.97, size: () => sz });
+      const cone = Math.random() < 0.82 ? 0.45 : 1.2;
+      const d = dir.clone().add(v3(rand(-cone, cone), rand(-cone * 0.5, cone), rand(-cone, cone))).normalize();
+      const sp = rand(1.2, 6.5) * (Math.random() < 0.15 ? 0.4 : 1);
+      drops.push({ x: at.x, y: at.y, z: at.z, vx: d.x * sp, vy: d.y * sp + rand(0, 1.0), vz: d.z * sp, t: 0, r: Math.random() < 0.8 ? rand(0.002, 0.006) : rand(0.007, 0.013) });
     }
-    for (let i = 0; i < 40; i++) {
-      const d = dir.clone().add(v3(rand(-0.5, 0.5), rand(-0.3, 0.5), rand(-0.5, 0.5))).normalize();
-      smoke.add({ x: at.x, y: at.y, z: at.z, vx: d.x * rand(0.8, 2.6), vy: d.y * rand(0.4, 1.4), vz: d.z * rand(0.8, 2.6), t: 0, life: rand(0.35, 0.7), drag: 5, rise: -0.6,
-        color: () => [0.4, 0.01, 0.02], alpha: k => 0.32 * (1 - k), size: k => 0.025 + k * 0.1 });
+    // a fine red mist hangs where the head was
+    for (let i = 0; i < 90; i++) {
+      const d = dir.clone().add(v3(rand(-0.6, 0.6), rand(-0.4, 0.5), rand(-0.6, 0.6))).normalize();
+      smoke.add({ x: at.x, y: at.y, z: at.z, vx: d.x * rand(0.5, 3.2), vy: d.y * rand(0.3, 1.6), vz: d.z * rand(0.5, 3.2), t: 0, life: rand(0.4, 1.1), drag: 6, rise: -0.25,
+        color: () => [0.42, 0.008, 0.016], alpha: k => 0.34 * (1 - k), size: k => 0.014 + k * 0.09 });
     }
+    // back-spatter from the entry side
+    for (let i = 0; i < (mine ? 0 : 40); i++) {
+      const d = dir.clone().multiplyScalar(-1).add(v3(rand(-0.5, 0.5), rand(-0.3, 0.5), rand(-0.5, 0.5))).normalize();
+      const sp = rand(0.6, 2.2);
+      drops.push({ x: at.x - dir.x * 0.08, y: at.y - dir.y * 0.08, z: at.z - dir.z * 0.08, vx: d.x * sp, vy: d.y * sp, vz: d.z * sp, t: 0, r: rand(0.001, 0.003) });
+    }
+  }
+  function splatTex() {
+    const [c, g] = cnv(256, 256);
+    g.fillStyle = '#fff'; g.strokeStyle = '#fff';
+    const cx = 96, cy = 128;
+    g.beginPath();
+    for (let i = 0; i <= 30; i++) {
+      const a = i / 30 * Math.PI * 2, r = 34 + rand(-9, 9) + Math.sin(a * 5) * 6;
+      const x = cx + Math.cos(a) * r * 1.15, y = cy + Math.sin(a) * r;
+      i ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.fill();
+    for (let i = 0; i < 8; i++) {
+      const a = rand(-0.45, 0.45), d = rand(48, 118), r = rand(2.5, 10);
+      const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+      g.lineWidth = r * 0.65; line(g, cx + Math.cos(a) * 26, cy + Math.sin(a) * 26, x, y);
+      g.beginPath(); g.ellipse(x, y, r * 1.7, r, a, 0, Math.PI * 2); g.fill();
+    }
+    for (let i = 0; i < 26; i++) { const a = rand(-1.2, 1.2), d = rand(40, 125); g.beginPath(); g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, rand(0.8, 3.5), 0, Math.PI * 2); g.fill(); }
+    return new THREE.CanvasTexture(c);
+  }
+  const _m4 = new THREE.Matrix4(), _q4 = new THREE.Quaternion(), _s3 = v3(), _p3 = v3(), _d3 = v3(), _zAxis = v3(0, 0, 1);
+  // a drop lands: a splatter whose tails point the way it was flying
+  function splatAt(x, y, z, vx, vz, r) {
+    const m = splatMeshes[(Math.random() * splatMeshes.length) | 0];
+    if (!m || m.count >= m.instanceMatrix.count) return;
+    const hs = Math.hypot(vx, vz), size = r * rand(4.5, 9) * (y > 0.1 ? 1 : 1.4);
+    _q4.setFromAxisAngle(UP, Math.atan2(-vz, vx)).multiply(new THREE.Quaternion().setFromAxisAngle(v3(1, 0, 0), -Math.PI / 2));
+    _m4.compose(_p3.set(x, y + 0.0012 + m.count * 0.0000015, z), _q4, _s3.set(size * (1 + Math.min(1.5, hs * 0.25)), size, 1));
+    m.setMatrixAt(m.count++, _m4);
+    m.instanceMatrix.needsUpdate = true;
+  }
+  function stepDrops(dt) {
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const p = drops[i];
+      p.t += dt; p.vy -= 9.8 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      const r = Math.hypot(p.x, p.z);
+      if (p.y <= TABLE_Y + 0.002 && r < TABLE_R && p.vy < 0) { splatAt(p.x, TABLE_Y, p.z, p.vx, p.vz, p.r); drops.splice(i, 1); continue; }
+      if (p.y <= 0.002) { splatAt(p.x, 0, p.z, p.vx, p.vz, p.r); if (p.drip && window.SFX && SFX.drip) SFX.drip(); drops.splice(i, 1); continue; }
+      if (p.t > 4) drops.splice(i, 1);
+    }
+    let n = 0;
+    for (const p of drops) {
+      if (n >= dropMesh.instanceMatrix.count) break;
+      _d3.set(p.vx, p.vy, p.vz);
+      const sp = _d3.length();
+      _q4.setFromUnitVectors(_zAxis, _d3.normalize());
+      dropMesh.setMatrixAt(n++, _m4.compose(_p3.set(p.x, p.y, p.z), _q4, _s3.set(p.r, p.r, p.r * (1 + Math.min(7, sp * 0.9)))));
+    }
+    dropMesh.count = n;
+    dropMesh.instanceMatrix.needsUpdate = true;
+  }
+  // the pool reaches the edge of the table, then it drips to the floor
+  function stepRun(f, dt) {
+    if (!f.poolAt || !f.runDir) return;
+    f.runT += dt;
+    if (!f.run) {
+      f.run = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x5a0310, roughness: 0.06, envMapIntensity: 1.2, transparent: true, alphaMap: blobTex(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+      f.floorPool = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshStandardMaterial({ color: 0x4c020c, roughness: 0.08, envMapIntensity: 1.2, transparent: true, alphaMap: blobTex(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      f.floorPool.rotation.x = -Math.PI / 2; f.floorPool.scale.setScalar(0.001);
+      scene.add(f.run, f.floorPool);
+    }
+    const start = Math.hypot(f.poolAt.x, f.poolAt.z), toEdge = Math.max(0, TABLE_R - start);
+    const k = Math.max(0, Math.min(1, (f.runT - 2.5) / 5));
+    const len = toEdge * k + 0.001;
+    const mid = f.poolAt.clone().setY(TABLE_Y + 0.0022).addScaledVector(f.runDir, len / 2);
+    f.run.position.copy(mid);
+    f.run.quaternion.setFromAxisAngle(UP, Math.atan2(-f.runDir.z, f.runDir.x)).multiply(new THREE.Quaternion().setFromAxisAngle(v3(1, 0, 0), -Math.PI / 2));
+    f.run.scale.set(len, 0.045, 1);
+    f.run.visible = true;
+    if (k >= 1) {
+      const edge = v3(f.runDir.x * (TABLE_R + 0.005), TABLE_Y - 0.01, f.runDir.z * (TABLE_R + 0.005));
+      f.dripT = (f.dripT || 0) - dt;
+      const rate = Math.max(0.25, 0.3 + (f.runT - 7.5) * 0.06);
+      if (f.dripT <= 0 && f.runT < 40) { f.dripT = rand(rate, rate * 2); drops.push({ x: edge.x, y: edge.y, z: edge.z, vx: f.runDir.x * 0.05, vy: 0, vz: f.runDir.z * 0.05, t: 0, r: rand(0.003, 0.005), drip: true }); }
+      const fr = Math.min(1, (f.runT - 7.5) / 20);
+      f.floorPool.position.set(edge.x + f.runDir.x * 0.02, 0.002, edge.z + f.runDir.z * 0.02);
+      f.floorPool.scale.set(0.01 + fr * 0.16, 0.01 + fr * 0.12, 1);
+    }
+  }
+  // the heart does not know yet: it keeps pushing blood out of the wound, weaker each beat
+  function stepPulse(f, dt) {
+    if (reduced || f.beats === undefined || f.beats >= 7 || !f.poolAt) return;
+    f.pulseT -= dt;
+    if (f.pulseT > 0) return;
+    f.beats++; f.pulseT = 0.62 + f.beats * 0.12;
+    const w = f.head.localToWorld(f.temple.clone()), out = w.clone().sub(f.headWorld()).setY(0).normalize();
+    const k = 1 - f.beats / 8;
+    for (let i = 0; i < 26 * k + 6; i++) {
+      const d = out.clone().add(v3(rand(-0.35, 0.35), rand(0.3, 0.9), rand(-0.35, 0.35))).normalize(), sp = rand(0.5, 1.7) * k;
+      drops.push({ x: w.x, y: w.y, z: w.z, vx: d.x * sp, vy: d.y * sp, vz: d.z * sp, t: 0, r: rand(0.002, 0.005) });
+    }
+    if (window.SFX && SFX.drip && f.beats < 4) SFX.drip();
+  }
+  // the blood on the mask keeps running for a while
+  function stepMaskDrips(f, dt) {
+    f.maskDripT = (f.maskDripT || 0) + dt;
+    if (f.maskDripT > 9 || reduced) return;
+    const g = f.maskCanvas.getContext('2d');
+    let grew = false;
+    for (const d of f.maskDrips) {
+      if (d.len >= d.max) continue;
+      const step = dt * d.speed;
+      g.strokeStyle = 'rgba(92,4,10,.95)'; g.lineCap = 'round'; g.lineWidth = d.w;
+      g.beginPath(); g.moveTo(d.x, d.y + d.len); d.len += step; d.x += rand(-0.6, 0.6); g.lineTo(d.x, d.y + d.len); g.stroke();
+      grew = true;
+    }
+    f.maskTick = (f.maskTick || 0) + dt;
+    if (grew && f.maskTick > 0.12) { f.maskTick = 0; f.maskTex.needsUpdate = true; }
   }
   function spark(at, dir) {
     const d = dir.clone().add(v3(rand(-0.4, 0.4), rand(-0.4, 0.4), rand(-0.4, 0.4))).normalize();
@@ -822,14 +1114,7 @@ function build3D() {
   }
 
   function stepFX(dt) {
-    blood.step(dt, (p, dt) => {
-      p.vy -= 9.8 * dt;
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      const r = Math.hypot(p.x, p.z);
-      if (p.y <= TABLE_Y + 0.002 && r < TABLE_R && p.vy < 0) { addDecal(p.x, p.z, p.r * rand(0.35, 0.9)); return false; }
-      if (p.y <= 0.002) { addDecal(p.x, p.z, p.r * rand(1, 2.5), 0.0015); return false; }
-      return true;
-    });
+    stepDrops(dt);
     const drift = (p, dt) => {
       const k = Math.exp(-(p.drag || 0) * dt);
       p.vx *= k; p.vy *= k; p.vz *= k; p.vy += (p.rise || 0) * dt;
@@ -945,7 +1230,7 @@ function build3D() {
       f.breath += dt * Math.PI * 2 * (0.22 + danger * 0.5 + (isHolder ? 0.25 : 0));
       const br = Math.sin(f.breath);
       // the body: hunched and bowed; it straightens when aiming, curls when the gun is at its own head
-      let tLean = 0.2 + br * 0.012, tHeadP = 0.32, tYaw = 0, tHeadY = 0;
+      let tLean = 0.24 + br * 0.014, tHeadP = 0.4, tYaw = 0, tHeadY = 0;
       const meCam = ME && figs.get(ME) && !f.isMe ? camera.position.clone() : null;
       let lookAt;
       if (isHolder) lookAt = aimF && aimF !== f ? aimF.headWorld() : meCam;
@@ -965,9 +1250,27 @@ function build3D() {
       f.yaw = ease(f.yaw, tYaw, 3, dt);
       f.headP = ease(f.headP, tHeadP, 4, dt);
       f.headY = ease(f.headY, tHeadY * 0.75, 4, dt);
-      f.snap.multiplyScalar(Math.exp(-6 * dt));
-      if (f.dead && !f.thud && f.lean > 1.0) { f.thud = true; if (window.SFX && SFX.thud) SFX.thud(); f.poolAt = f.headWorld(); f.pool.visible = true; }
-      if (f.dead && f.thud) f.poolR = Math.min(1, f.poolR + dt / 5);
+      // the head whips on a spring: a hard snap, a rebound, then still
+      f.snapV = f.snapV || v3();
+      f.snapV.addScaledVector(f.snap, -140 * dt).multiplyScalar(Math.exp(-9 * dt));
+      f.snap.addScaledVector(f.snapV, dt);
+      if (!f.dead && !reduced && Math.random() < dt * (0.03 + danger * 0.35)) f.snapV.add(v3(rand(-0.6, 0.6), rand(-0.3, 0.3), rand(-0.6, 0.6)));
+      if (f.dead) {
+        f.deadT += dt;
+        for (const tw of [2.3, 3.9]) if (f.deadT - dt < tw && f.deadT >= tw && !reduced) { f.snapV.add(v3(rand(-1, 1), 0.4, rand(-1, 1))); f.twitch = 0.18; }
+      }
+      f.twitch = Math.max(0, (f.twitch || 0) - dt);
+      if (f.dead && !f.thud && f.lean > 1.0) {
+        f.thud = true; if (window.SFX && SFX.thud) SFX.thud();
+        f.poolAt = f.headWorld(); f.pool.visible = true; f.runT = 0; f.pulseT = 0; f.beats = 0;
+        f.runDir = v3(f.poolAt.x, 0, f.poolAt.z).normalize();
+        if (!reduced) for (let i = 0; i < 110; i++) {
+          const a = rand(0, Math.PI * 2), sp = rand(0.25, 1.3);
+          drops.push({ x: f.poolAt.x, y: TABLE_Y + 0.03, z: f.poolAt.z, vx: Math.cos(a) * sp, vy: rand(0.4, 1.4), vz: Math.sin(a) * sp, t: 0, r: rand(0.002, 0.006) });
+        }
+      }
+      if (f.dead && f.thud) { f.poolR = Math.min(1, f.poolR + dt / 3.5); stepRun(f, dt); stepPulse(f, dt); }
+      if (f.dead && f.maskDrips) stepMaskDrips(f, dt);
       const shakeAmt = reduced ? 0 : (isHolder ? f.hold * 0.006 + (phase === 'suspense' ? 0.004 : 0) : 0) + (targeted ? 0.006 : 0) + (f.haunted > 0 ? 0.01 : 0);
       f.haunted = Math.max(0, (f.haunted || 0) - dt);
       f.torso.rotation.set(f.lean + f.snap.y * 0.3, f.yaw, f.dead ? 0.22 : Math.sin(f.breath * 0.5) * 0.01);
@@ -996,7 +1299,7 @@ function build3D() {
       const armR = f.arms[0], armL = f.arms[1];
       let handR = onTable(-1), gunAxis = fwd.clone(), gunUp = UP.clone();
       const holding = gun.holder === f;
-      if (f.dead) handR = f.root.localToWorld(v3(-0.3, TABLE_Y + 0.02, 0.55));
+      if (f.dead) handR = f.root.localToWorld(v3(-0.3 + (f.twitch > 0 ? 0.04 : 0), TABLE_Y + 0.02 + (f.twitch > 0 ? 0.03 : 0), 0.55));
       else if (isHolder && !holding) handR = gun.g.position.clone().add(v3(0, 0.03, 0));
       else if (isHolder && phase === 'aftermath') { handR = onTable(-1).add(v3(0, 0.04, 0)); gunAxis = fwd.clone(); }
       else if (isHolder && (!aimF || aimF === f)) {
@@ -1030,7 +1333,7 @@ function build3D() {
       const poleR = UP.clone().multiplyScalar(-1).addScaledVector(right, 0.7).addScaledVector(fwd, -0.4);
       const sR = f.isMe ? camera.position.clone().add(v3(0, -0.21, 0)).addScaledVector(right, 0.19).addScaledVector(fwd, -0.06) : shoulderR;
       const ikR = ik(sR, armR.hand, L1, L2, poleR);
-      placeLimb(armR.up, sR, ikR.E); placeLimb(armR.fo, ikR.E, ikR.H);
+      placeLimb(armR.up, sR, ikR.E); placeLimb(armR.fo, ikR.E, ikR.E.clone().lerp(ikR.H, 0.88)); armR.elbowBall.position.copy(ikR.E);
       armR.flat.visible = !holding;
       armR.flat.position.copy(ikR.H);
       armR.flat.quaternion.copy(basisQuat(ikR.H.clone().sub(ikR.E).setY(0).lengthSq() > 1e-6 ? ikR.H.clone().sub(ikR.E).setY(0) : fwd, UP));
@@ -1047,11 +1350,11 @@ function build3D() {
       easeV(armL.hand, handL, 5, dt);
       const sL = f.isMe ? camera.position.clone().add(v3(0, -0.21, 0)).addScaledVector(right, -0.19).addScaledVector(fwd, -0.06) : shoulderL;
       const ikL = ik(sL, armL.hand, L1, L2, UP.clone().multiplyScalar(-1).addScaledVector(right, -0.7).addScaledVector(fwd, -0.4));
-      placeLimb(armL.up, sL, ikL.E); placeLimb(armL.fo, ikL.E, ikL.H);
+      placeLimb(armL.up, sL, ikL.E); placeLimb(armL.fo, ikL.E, ikL.E.clone().lerp(ikL.H, 0.88)); armL.elbowBall.position.copy(ikL.E);
       armL.flat.position.copy(ikL.H);
       armL.flat.quaternion.copy(basisQuat(ikL.H.clone().sub(ikL.E).setY(0).lengthSq() > 1e-6 ? ikL.H.clone().sub(ikL.E).setY(0) : fwd, UP));
       armL.flat.rotateY(Math.PI / 2);
-      for (const a of f.arms) { a.up.visible = f.op > 0.3 && !f.isMe; a.fo.visible = f.op > 0.3; }
+      for (const a of f.arms) { a.up.visible = a.elbowBall.visible = f.op > 0.3 && !f.isMe; a.fo.visible = f.op > 0.3; }
 
       // the sheet in front, the pool under the head
       if (f.paper) {
@@ -1063,7 +1366,7 @@ function build3D() {
       if (f.pool.visible && f.poolAt) {
         const r = f.poolR * f.poolR * (3 - 2 * f.poolR);
         f.pool.position.set(f.poolAt.x, TABLE_Y + 0.002, f.poolAt.z);
-        f.pool.scale.set(0.02 + r * 0.24, 0.02 + r * 0.17, 1);
+        f.pool.scale.set(0.02 + r * 0.3, 0.02 + r * 0.21, 1);
       }
       f.op = ease(f.op, f.gone && !f.dead ? 0.2 : 1, 3, dt);
     }
@@ -1203,17 +1506,24 @@ function build3D() {
 
   /* ======================= the loop ======================= */
   const FX = {
-    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.03 }, uVig: { value: 0.25 }, uAb: { value: 0 }, uRed: { value: 0 } },
+    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.03 }, uVig: { value: 0.25 }, uAb: { value: 0 }, uRed: { value: 0 }, tLens: { value: null }, uLens: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uGrain, uVig, uAb, uRed; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse, tLens; uniform float uTime, uGrain, uVig, uAb, uRed, uLens; varying vec2 vUv;
       float rnd(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime * 3.7) * 43758.5453); }
       void main(){
         vec2 c = vUv - 0.5;
         float ab = uAb * 0.04 * dot(c, c) * 4.0;
         vec3 col = vec3(texture2D(tDiffuse, vUv + c * ab).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - c * ab).b);
         float v = smoothstep(0.95, 0.25, length(c) * (1.0 + uVig));
+        float lum = dot(col, vec3(0.299, 0.587, 0.114));
+        float mx = max(col.r, 1e-4), red = smoothstep(0.72, 0.93, (col.r - max(col.g, col.b)) / mx);
+        col = mix(vec3(lum), col, mix(0.6, 1.25, red));
+        col.r *= 1.0 + red * 0.2;
+        col += vec3(-0.012, 0.0, 0.016) * (1.0 - smoothstep(0.0, 0.25, lum));
+        col *= mix(vec3(1.0), vec3(1.07, 1.0, 0.88), smoothstep(0.3, 0.9, lum));
         col *= mix(0.08, 1.0, v);
         col = mix(col, col * vec3(1.5, 0.45, 0.4), uRed);
+        if (uLens > 0.0) { float m = texture2D(tLens, vUv).a; vec3 bl = mix(vec3(0.3, 0.0, 0.016), vec3(0.11, 0.0, 0.006), smoothstep(0.55, 1.0, m)); col = mix(col, bl + col * vec3(0.45, 0.03, 0.03), m * 0.92 * uLens); }
         col += (rnd(vUv * 900.0) - 0.5) * uGrain;
         gl_FragColor = vec4(col, 1.0);
       }`
@@ -1235,12 +1545,22 @@ function build3D() {
     if (!reduced && danger > 0.45 && Math.random() < dt * 0.6) flicker = 0.4;
     const dim = flicker > 0 ? (Math.random() < 0.5 ? 0.25 : 1) : 1;
     lampLight.intensity = 9 * dim;
+    if (beam) beam.material.uniforms.uOp.value = 0.06 * dim;
+    if (dust) dust.step(dt, p => {
+      p.ph += dt * 0.4;
+      p.x += Math.sin(p.ph * 1.3) * dt * 0.01; p.z += Math.cos(p.ph * 0.9) * dt * 0.01; p.y += Math.sin(p.ph * 0.7) * dt * 0.006 + swing.vx * dt * 0.02;
+      const coneR = 0.08 + (2.05 - p.y) * 0.78, d = Math.hypot(p.x, p.z);
+      p.lit = Math.max(0, 1 - d / Math.max(0.05, coneR)) * dim;
+      return true;
+    });
     bulbMat.color.setRGB(4 * dim, 3.1 * dim, 2 * dim);
     aberr = Math.max(0, aberr - dt * 1.5);
     const meF = ME && figs.get(ME);
     const targeted = S && meF && S.aimId === ME && S.turnId !== ME && (S.phase === 'turn' || S.phase === 'suspense');
     fxPass.uniforms.uTime.value = now / 1000;
     fxPass.uniforms.uAb.value = aberr * 1.2 + (meF ? meF.hold * 0.3 : 0);
+    fxPass.uniforms.uLens.value = camState.deadT >= 0 && lensTex ? Math.min(1, camState.deadT * 10) : 0;
+    if (fxPass.uniforms.uLens.value > 0) stepLens(dt);
     fxPass.uniforms.uRed.value = ease(fxPass.uniforms.uRed.value, targeted ? 0.35 : meF && meF.dead ? 0.6 : 0, 3, dt);
     fxPass.uniforms.uVig.value = 0.25 + danger * 0.35 + (meF ? meF.hold * 0.4 : 0);
     bloom.strength = 0.28 + gun.flashT * 1.4;
@@ -1284,9 +1604,22 @@ function build3D() {
     blood = new Particles(1400, false, drop);
     smoke = new Particles(900, false, soft);
     fire = new Particles(1200, true, soft);
-    decals = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14), new THREE.MeshStandardMaterial({ color: 0x3c0208, roughness: 0.32, transparent: true, alphaMap: blobTex(), metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -2 }), 900);
+    decals = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14), new THREE.MeshStandardMaterial({ color: 0x5a030e, roughness: 0.2, transparent: true, alphaMap: blobTex(), metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -2 }), 900);
     decals.count = 0; decals.frustumCulled = false; scene.add(decals);
     for (let i = 0; i < 2; i++) { const l = new THREE.PointLight(0xff8a30, 0, 3.5, 2); l.userData.busy = false; scene.add(l); fireLights.push(l); }
+    dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8a0512, roughness: 0.1, metalness: 0, envMapIntensity: 1.2 }), 1400);
+    dropMesh.count = 0; dropMesh.frustumCulled = false; scene.add(dropMesh);
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x64040f, roughness: 0.1, metalness: 0, envMapIntensity: 1.2, transparent: true, alphaMap: splatTex(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 400);
+      m.count = 0; m.frustumCulled = false; scene.add(m); splatMeshes.push(m);
+    }
+    // dust turning slowly in the light
+    dust = new Particles(420, true, soft);
+    for (let i = 0; i < 420; i++) {
+      const a = rand(0, Math.PI * 2), rr = Math.sqrt(Math.random()) * 0.95;
+      dust.add({ x: Math.cos(a) * rr, y: rand(0.85, 2.05), z: Math.sin(a) * rr, vx: 0, vy: 0, vz: 0, t: 0, life: 1e9, ph: rand(0, 6.3), lit: 0, sz: rand(0.004, 0.009),
+        color: () => [1, 0.85, 0.65], alpha() { return 0.5 * this.lit * (0.6 + 0.4 * Math.sin(this.ph * 3)); }, size() { return this.sz; } });
+    }
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
     bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.28, 0.5, 0.92);

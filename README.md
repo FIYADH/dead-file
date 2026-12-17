@@ -53,14 +53,16 @@ desktop icon, and registers `deadfile://` links so an invite like `deadfile://jo
 You sit at your own chair and see through your own eyes: your gloved hands on the table, your file on the table in
 front of you, and the others across it under one hanging lamp. They wear masks: a burlap sack with a stitched mouth,
 a cracked porcelain doll's face, a gas mask with red eyes, a head wrapped in bloody bandages with one eye looking out.
-They stare at you; when someone has the gun, they watch it.
+They stare at you; when someone has the gun, they watch it. They sit hunched in heavy, stained cloaks with leather
+gloves, twitch more as the odds get worse, and the world is drained of colour except for blood.
 
 The gun slides across the table to whoever has the turn. They pick it up and hold it to their own temple, or aim it
 at the friend they chose (a red laser from the muzzle; when it is you, you look down the barrel). On your turn your
-own hand raises it. The hammer cocks as the trigger is held and the hand shakes. A shot: muzzle flash, blood bursting
-across the table and the mask, the body falling face-first onto the table into a pool of blood, the lamp swinging.
+own hand raises it. The hammer cocks as the trigger is held and the hand shakes. A shot: muzzle flash, the head
+whips aside in a spray of blood and red mist, the body falls face-first into the splash, the heart keeps pumping for a
+few beats, the pool spreads, runs to the edge of the table and drips onto the floor.
 When the file is really deleted, its sheet of paper catches fire where it lies and lights the faces around it.
-If you are the one shot, your view falls sideways onto the table before the screen goes black.
+If you are the one shot, your own blood hits your eyes and runs down while your view falls onto the table.
 
 `scene3d/index.js` is the source (three.js). `npm run build:scene` bundles it into `public/scene3d.js`.
 Without WebGL the page falls back to the flat 2D table in `public/scene.js` (also used with `?flat`).
