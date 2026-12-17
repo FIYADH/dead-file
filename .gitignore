@@ -1,0 +1,7 @@
+node_modules/
+stats.json
+cloud/node_modules/
+cloud/.wrangler/
+desktop/node_modules/
+desktop/web/
+desktop/dist/

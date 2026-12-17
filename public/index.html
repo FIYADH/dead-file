@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DEAD FILE</title>
+<meta name="description" content="Seven chambers. One round. The round is your file.">
+<meta name="theme-color" content="#070606">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Ccircle r='46' fill='%23121110'/%3E%3Cg fill='%23000'%3E%3Ccircle cy='-26' r='10' fill='%23c1121f'/%3E%3Ccircle cx='20.3' cy='-16.2' r='10'/%3E%3Ccircle cx='25.3' cy='5.8' r='10'/%3E%3Ccircle cx='11.3' cy='23.4' r='10'/%3E%3Ccircle cx='-11.3' cy='23.4' r='10'/%3E%3Ccircle cx='-25.3' cy='5.8' r='10'/%3E%3Ccircle cx='-20.3' cy='-16.2' r='10'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-phase="title">
+
+<div id="world">
+  <div class="lamp" aria-hidden="true"><div class="cord"></div><div class="shade"></div><div class="bulb"></div><div class="cone"></div></div>
+
+  <!-- ============ TITLE ============ -->
+  <section id="title" class="screen">
+    <div class="title-copy">
+      <p class="eyebrow">2 to 4 players &middot; 7 chambers &middot; 1 round</p>
+      <h1 class="wordmark"><span>DEAD</span><span class="strike">FILE</span></h1>
+      <p class="lede">Every player bets one real file from their computer. The gun goes around the table. When it fires, the file of whoever is holding it is deleted. For good.</p>
+      <p class="appetite" id="appetite"></p>
+
+      <form id="enter" autocomplete="off" novalidate>
+        <label class="field"><span>Your name</span><input id="name" maxlength="18" spellcheck="false" placeholder="type it"></label>
+        <div class="enter-row">
+          <label class="field code"><span>Table code</span><input id="code" maxlength="4" spellcheck="false" placeholder="____"></label>
+          <button type="button" class="btn" id="btnJoin">Join</button>
+          <span class="or">or</span>
+          <button type="button" class="btn btn-primary" id="btnCreate">Open a table</button>
+        </div>
+        <p class="conn" id="conn"></p>
+        <p class="getapp" id="getApp" hidden></p>
+      </form>
+
+      <ul class="terms">
+        <li><b class="blood">Real</b><span>The file is permanently deleted. It does not go to the Recycle Bin.</span></li>
+        <li><b class="blood">Your risk</b><span>You play at your own risk. The makers are not responsible for lost files or damage. <button class="link" id="dcShow" type="button">read the disclaimer</button></span></li>
+        <li><b>Private</b><span>The file never leaves your computer. The table only sees its name, size and age.</span></li>
+        <li id="termDesktop"><b>Desktop</b><span>The desktop game, or Chrome or Edge on a computer. Phones and other browsers can only watch.</span></li>
+      </ul>
+    </div>
+    <div class="title-cyl" id="titleCyl" aria-hidden="true"></div>
+  </section>
+
+  <!-- ============ TABLE ============ -->
+  <section id="table" class="screen" hidden>
+    <header class="topbar">
+      <div class="tb-left">
+        <span class="brand">DEAD<s>FILE</s></span>
+        <span class="tbl"><span class="lbl">table</span><b id="tCode">----</b></span>
+        <button class="link" id="btnCopy" type="button">copy invite link</button>
+        <span class="note" id="inviteNote"></span>
+      </div>
+      <div class="tb-right">
+        <span class="note" id="netNote"></span>
+        <button class="link" id="btnWhisper" type="button" aria-haspopup="true">whisper <kbd>1-0</kbd></button>
+        <button class="link" id="btnVoice" type="button"></button>
+        <button class="icon-btn" id="btnMute" type="button" aria-label="Sound on or off"></button>
+        <button class="link" id="btnLeave" type="button">leave table</button>
+      </div>
+      <div class="wmenu" id="wmenu" hidden></div>
+    </header>
+
+    <div class="stage" id="stage">
+      <div class="scene" id="scene" aria-hidden="true"></div>
+      <div class="hud" id="center">
+        <div class="cyl-wrap" id="cylWrap" aria-hidden="true"></div>
+        <div class="readout">
+          <div class="odds" id="odds"></div>
+          <div class="caption" id="caption"></div>
+        </div>
+      </div>
+      <div class="banner" id="banner" hidden></div>
+    </div>
+
+    <footer class="dock">
+      <div class="dock-me" id="dockMe"></div>
+      <div class="dock-act" id="dockAct"><div id="actA"></div><div id="actB"></div></div>
+      <ol class="log" id="log" aria-live="polite"></ol>
+    </footer>
+
+  </section>
+</div>
+
+<div class="vignette" aria-hidden="true"></div>
+<div class="grain" id="grain" aria-hidden="true"></div>
+<div class="flash" id="flash" aria-hidden="true"></div>
+<div class="haunt" id="haunt" aria-hidden="true"><span id="hauntText"></span></div>
+
+<!-- the loser's screen -->
+<div class="dead" id="dead" hidden>
+  <canvas class="dead-burn" id="deadBurn" aria-hidden="true"></canvas>
+  <div class="dead-inner">
+    <pre class="dead-log" id="deadLog"></pre>
+    <h2 class="dead-title" id="deadTitle" data-text="YOU ARE DEAD">YOU ARE DEAD</h2>
+    <div class="lastwords" id="lastWords" hidden>
+      <label class="field"><span>your last words &middot; <b id="lwSecs">20</b>s</span><input id="lwIn" maxlength="80" spellcheck="false" autocomplete="off" placeholder="the table will hear them"></label>
+      <p class="fine" id="lwNote">press enter to say them.</p>
+    </div>
+    <div class="row">
+      <button class="btn btn-blood" id="deadGrip" type="button" hidden>Accept it. Delete the file.</button>
+      <button class="btn" id="deadClose" type="button" hidden>Watch the others</button>
+    </div>
+  </div>
+</div>
+
+<!-- shown before the first game, and any time from the title screen -->
+<div class="disclaimer" id="disclaimer" hidden role="dialog" aria-modal="true" aria-labelledby="dcTitle">
+  <div class="dc-inner">
+    <p class="kicker blood">before you play</p>
+    <h2 id="dcTitle">Disclaimer</h2>
+    <p>This game permanently deletes real files from your computer. There is no undo and no Recycle Bin. You choose the file, any file, and you play entirely at your own risk.</p>
+    <p>The makers of DEAD FILE accept no responsibility for any lost files, lost data, or damage to your computer or programs, including damage caused by betting a system file.</p>
+    <div class="row">
+      <button class="btn btn-blood" id="dcAccept" type="button">I understand. Let me play.</button>
+      <button class="link" id="dcLeave" type="button">no, take me out</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="sfx.js"></script>
+<script src="scene.js"></script>
+<script src="scene3d.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

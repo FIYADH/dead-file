@@ -1,0 +1,19 @@
+{
+  "name": "dead-file",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Online Russian-roulette for 2-4 friends where the live round is a real file on the loser's computer.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/sim.js",
+    "build:scene": "esbuild scene3d/index.js --bundle --minify --format=iife --target=es2020 --legal-comments=none --banner:js=\"/* DEAD FILE 3D table, built from scene3d/index.js. Includes three.js (c) 2010-2026 three.js authors, MIT License. */\" --outfile=public/scene3d.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  }
+}

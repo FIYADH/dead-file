@@ -1,0 +1,16 @@
+{
+  // DEAD FILE on Cloudflare: the pages from ../public, and one Durable Object that runs every table.
+  "name": "dead-file",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "../public", "binding": "ASSETS" },
+  "durable_objects": {
+    "bindings": [{ "name": "TABLES", "class_name": "Tables" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Tables"] }],
+  "vars": {
+    "TIME_SCALE": "1",
+    "DOWNLOAD_URL": ""
+  },
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,65 @@
+{
+  "name": "dead-file",
+  "productName": "DEAD FILE",
+  "version": "1.0.0",
+  "description": "Russian roulette for 2 to 4 friends. The round is a real file.",
+  "author": "DEAD FILE",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "web": "node copy-web.js",
+    "start": "node copy-web.js && electron .",
+    "dist": "node copy-web.js && electron-builder --win nsis --x64 --publish never"
+  },
+  "build": {
+    "appId": "game.deadfile.app",
+    "productName": "DEAD FILE",
+    "copyright": "DEAD FILE",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "config.json",
+      "package.json",
+      "web/**/*",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "DEAD FILE",
+      "artifactName": "DEAD-FILE-Setup-${version}.exe",
+      "deleteAppDataOnUninstall": true
+    },
+    "protocols": [
+      {
+        "name": "DEAD FILE invite",
+        "schemes": [
+          "deadfile"
+        ]
+      }
+    ],
+    "electronDist": "node_modules/electron/dist",
+    "electronVersion": "45.8.1"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0"
+  }
+}
