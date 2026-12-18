@@ -562,7 +562,7 @@
     if (me.armed) {
       if (needGrip === 'regrip') return msg('your hand slipped', `the page reloaded. pick <b>${esc(me.file.name)}</b> back up.`, '<button type="button" class="btn btn-blood" data-act="regrip">take the gun back</button>');
       if (needGrip === 'lost') return msg('lost', 'this browser forgot your file.', '<button type="button" class="btn" data-act="disarm">choose it again</button>');
-      return msg('loaded', `<b>${esc(me.file ? me.file.name : '')}</b> is in the gun.`, `waiting for the others. <button type="button" class="link" data-act="disarm">take it out</button>${faceLink()}`);
+      return msg('loaded', `<b>${esc(me.file ? me.file.name : '')}</b> is in the gun.`, `waiting for the others. <button type="button" class="link" data-act="disarm">take it out</button>`) + faceLink();
     }
     if (pickedFile && pickedFile.blind) {
       return `<div class="stake">
@@ -584,13 +584,21 @@
     }
     return `<div class="stake">
       <div class="kicker">your bet</div>
-      <div class="msg-big">choose the file you will bet.${faceLink()}</div>
+      <div class="msg-big">choose the file you will bet.</div>
       <div class="row"><button type="button" class="btn" data-act="pick">choose a file</button><button type="button" class="btn btn-ghost" data-act="random">let the gun choose</button></div>
       <p class="fine">drop a file anywhere on this page, or give the gun a folder: it picks one file in it at random and keeps it sealed. it never leaves your computer.</p>
+      ${faceLink()}
     </div>`;
   }
 
   const ROOMS = [['cellar', 'the cellar'], ['cold', 'the cold room'], ['motel', 'room 13'], ['chapel', 'the chapel'], ['ward', 'ward 6'], ['woods', 'the clearing']];
+  // one room at a time: step through them, and the table moves while you watch
+  function roomPick(host, cur) {
+    const i = Math.max(0, ROOMS.findIndex(r => r[0] === cur)), n = ROOMS.length;
+    const prev = ROOMS[(i + n - 1) % n][0], next = ROOMS[(i + 1) % n][0];
+    const b = (v, label, aria) => `<button type="button" aria-label="${aria}"${host ? ` data-act="set" data-k="map" data-v="${v}"` : ' disabled'}>${label}</button>`;
+    return `<div class="seg room-pick">${b(prev, '&lsaquo;', 'previous room')}<span>${ROOMS[i][1]}</span>${b(next, '&rsaquo;', 'next room')}</div>`;
+  }
   function rulesHTML() {
     const host = S.hostId === ME, st = S.settings;
     const seg = (k, opts) => `<div class="seg">${opts.map(([v, l]) =>
@@ -600,7 +608,7 @@
     const hostP = S.players.find(p => p.id === S.hostId) || S.witnesses.find(w => w.id === S.hostId);
     const label = n < 2 ? 'waiting for players' : can ? 'load the gun' : `${ready} of ${n} loaded`;
     return `<div class="rules">
-      <div class="rule rule-wide"><span class="rule-k">the room</span>${seg('map', ROOMS)}</div>
+      <div class="rule"><span class="rule-k">the room</span>${roomPick(host, st.map)}</div>
       ${S.solo ? `<div class="rule"><span class="rule-k">strangers</span>${seg('bots', [[1, '1'], [2, '2'], [3, '3']])}</div>` : ''}
       <div class="rule"><span class="rule-k">when it fires</span>${seg('mode', [['one', 'game ends'], ['last', 'last one standing']])}</div>
       <div class="rule"><span class="rule-k">live rounds</span>${seg('rounds', [[1, '1'], [2, '2'], [3, '3']])}</div>
@@ -1364,7 +1372,7 @@
     localStorage.setItem('df_look', JSON.stringify(myLook));
   }
   let mirrorOpen = false;
-  const faceLink = () => Scene.mirror ? ` <button type="button" class="link face-link" data-act="mirror">you are ${esc((FACES.find(f => f[0] === myLook.mask) || FACES[0])[1])}. change your face</button>` : '';
+  const faceLink = () => Scene.mirror ? `<p class="face-line">you are ${esc((FACES.find(f => f[0] === myLook.mask) || FACES[0])[1])}. <button type="button" class="link" data-act="mirror">change your face</button></p>` : '';
   const canDress = () => !!S && !!mine() && (S.phase === 'lobby' || S.phase === 'over');
   function setLook(patch) {
     myLook = { ...myLook, ...patch };

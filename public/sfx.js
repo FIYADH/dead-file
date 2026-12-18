@@ -147,9 +147,11 @@ window.SFX = (() => {
   function dryFire() {
     if (!ok()) return;
     const t = now();
-    noise({ t, dur: 0.025, type: 'bandpass', f: 3100, q: 10, peak: 1.0, wet: 0.5 });
-    noise({ t, dur: 0.07, type: 'bandpass', f: 1300, q: 4, peak: 0.35, wet: 0.4 });
-    tone({ t, f: 2200, f2: 1900, dur: 0.08, type: 'triangle', peak: 0.06, wet: 0.3 });
+    noise({ t, dur: 0.012, type: 'highpass', f: 1800, q: 0.7, peak: 0.55, wet: 0.5 }); // the hammer on an empty chamber
+    noise({ t, dur: 0.025, type: 'bandpass', f: 3100, q: 6, peak: 1.0, wet: 0.5 });
+    noise({ t, dur: 0.07, type: 'bandpass', f: 1300, q: 3, peak: 0.5, wet: 0.4 });
+    tone({ t, f: 2200, f2: 1900, dur: 0.08, type: 'triangle', peak: 0.12, wet: 0.3 });
+    thump(t, 160, 90, 0.18, 0.05);
   }
   function bang() {
     if (!ok()) return;
@@ -437,20 +439,20 @@ window.SFX = (() => {
   function glassDown(level = 0.5) {
     if (!ok()) return;
     const t = now();
-    thump(t, 170, 90, level * 0.35, 0.06);
-    noise({ t, dur: 0.03, type: 'bandpass', f: 2400, q: 2, peak: level * 0.2 });
+    thump(t, 170, 90, level * 0.17, 0.06);
+    noise({ t, dur: 0.03, type: 'bandpass', f: 2400, q: 2, peak: level * 0.12 });
     tone({ t, f: 2600, dur: 0.12, peak: level * 0.07, a: 0.001 });
   }
   function pour(sec = 0.9) {
     if (!ok()) return;
     const t = now();
-    for (let i = 0; i < sec * 9; i++) noise({ t: t + i / 9 + Math.random() * 0.03, dur: 0.07, type: 'bandpass', f: 500 + Math.random() * 500, f2: 900 + Math.random() * 600, q: 6, peak: 0.12 });
-    noise({ t, dur: sec, type: 'bandpass', f: 1800, q: 1.5, peak: 0.03, a: 0.05 });
+    for (let i = 0; i < sec * 9; i++) noise({ t: t + i / 9 + Math.random() * 0.03, dur: 0.07, type: 'bandpass', f: 500 + Math.random() * 500, f2: 900 + Math.random() * 600, q: 4, peak: 0.3 });
+    noise({ t, dur: sec, type: 'bandpass', f: 1800, q: 1.2, peak: 0.07, a: 0.05 });
   }
   function gulp(level = 0.4) {
     if (!ok()) return;
     const t = now();
-    for (const d of [0, 0.42]) { tone({ t: t + d, f: 210, f2: 110, dur: 0.09, peak: level * 0.4, a: 0.005 }); noise({ t: t + d, dur: 0.06, type: 'lowpass', f: 400, q: 2, peak: level * 0.3 }); }
+    for (const d of [0, 0.42]) { tone({ t: t + d, f: 210, f2: 110, dur: 0.09, peak: level * 0.2, a: 0.005 }); noise({ t: t + d, dur: 0.06, type: 'lowpass', f: 400, q: 2, peak: level * 0.15 }); }
     noise({ t: t + 0.9, dur: 0.45, type: 'bandpass', f: 900, f2: 600, q: 0.8, peak: level * 0.12, a: 0.04 });
   }
   function drag(level = 0.3) {

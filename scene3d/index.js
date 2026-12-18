@@ -2284,6 +2284,8 @@ function build3D() {
   // the liquid levels, the ember, the thread of smoke
   function stepProps(f, dt, now) {
     const P = f.props;
+    // in the mirror your own bottle and glass would stand between you and yourself
+    if (P && f.isMe) { const show = !mirrorOn; if (P.bottle) P.bottle.visible = show; if (P.glass) P.glass.visible = show; }
     f.chairKick = Math.max(0, (f.chairKick || 0) - dt * 2.5);
     const back = f.dead && f.fall !== 'back' ? 0.085 : 0;
     f.chairBack = ease(f.chairBack || 0, back, f.chairKick > 0 ? 14 : 3, dt);
