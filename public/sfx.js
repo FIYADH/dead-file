@@ -406,7 +406,11 @@ window.SFX = (() => {
       n.connect(bp); bp.connect(ng); ng.connect(g); n.start(); nodes.push(n);
     };
     const every = (a, b, fn) => { const tick = () => { if (roomKind !== kind) return; fn(); roomTimer = setTimeout(tick, (a + Math.random() * (b - a)) * 1000); }; roomTimer = setTimeout(tick, (a + Math.random() * (b - a)) * 1000); };
-    if (kind === 'cold') { hum(120, 'sawtooth', 0.05, 12); hum(60, 'sine', 0.06, 2); hiss(5000, 0.7, 0.012); }
+    if (kind === 'woods') {
+      hiss(2600, 0.5, 0.05); hiss(700, 0.6, 0.03, 0.08, 200); // rain on leaves, rain on the table
+      every(4, 11, () => { for (let i = 0; i < 6; i++) noise({ t: now() + Math.random() * 0.8, dur: 0.02, type: 'highpass', f: 2000, q: 1, peak: 0.04 }); }); // a branch drips
+      every(20, 45, () => noise({ dur: 2.5, type: 'lowpass', f: 120, f2: 60, q: 0.7, peak: 0.12, a: 0.3, wet: 1 })); // thunder far away
+    } else if (kind === 'cold') { hum(120, 'sawtooth', 0.05, 12); hum(60, 'sine', 0.06, 2); hiss(5000, 0.7, 0.012); }
     else if (kind === 'motel') { hiss(3200, 0.6, 0.03); hiss(900, 0.4, 0.02, 0.05, 300); every(9, 22, () => noise({ dur: 3.5, type: 'lowpass', f: 300, f2: 900, q: 0.6, peak: 0.06, a: 1.6, wet: 0.4 })); }
     else if (kind === 'chapel') { hiss(500, 1.2, 0.06, 0.07, 260); hiss(1400, 2, 0.015, 0.11, 500); every(6, 14, () => { for (let i = 0; i < 5; i++) noise({ t: now() + Math.random() * 0.6, dur: 0.01, type: 'highpass', f: 3500, q: 1, peak: 0.05 }); }); }
     else if (kind === 'ward') {

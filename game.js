@@ -28,7 +28,7 @@ const pick = a => a[randInt(a.length)];
 const FACES = ['grin', 'smiler', 'officer', 'plague', 'gp5', 'sack', 'bandage', 'porcelain'];
 const COATS = ['ash', 'oxblood', 'olive', 'rust', 'bone', 'night'];
 const HABITS = ['none', 'smoke', 'drink', 'both'];
-const MAPS = ['cellar', 'cold', 'motel', 'chapel', 'ward'];
+const MAPS = ['cellar', 'cold', 'motel', 'chapel', 'ward', 'woods'];
 function cleanLook(l) {
   if (!l || typeof l !== 'object') return null;
   const one = (v, list) => (list.includes(v) ? v : null);

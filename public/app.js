@@ -562,7 +562,7 @@
     if (me.armed) {
       if (needGrip === 'regrip') return msg('your hand slipped', `the page reloaded. pick <b>${esc(me.file.name)}</b> back up.`, '<button type="button" class="btn btn-blood" data-act="regrip">take the gun back</button>');
       if (needGrip === 'lost') return msg('lost', 'this browser forgot your file.', '<button type="button" class="btn" data-act="disarm">choose it again</button>');
-      return msg('loaded', `<b>${esc(me.file ? me.file.name : '')}</b> is in the gun.`, 'waiting for the others. <button type="button" class="link" data-act="disarm">take it out</button>');
+      return msg('loaded', `<b>${esc(me.file ? me.file.name : '')}</b> is in the gun.`, `waiting for the others. <button type="button" class="link" data-act="disarm">take it out</button>${faceLink()}`);
     }
     if (pickedFile && pickedFile.blind) {
       return `<div class="stake">
@@ -584,13 +584,13 @@
     }
     return `<div class="stake">
       <div class="kicker">your bet</div>
-      <div class="msg-big">choose the file you will bet.</div>
+      <div class="msg-big">choose the file you will bet.${faceLink()}</div>
       <div class="row"><button type="button" class="btn" data-act="pick">choose a file</button><button type="button" class="btn btn-ghost" data-act="random">let the gun choose</button></div>
       <p class="fine">drop a file anywhere on this page, or give the gun a folder: it picks one file in it at random and keeps it sealed. it never leaves your computer.</p>
     </div>`;
   }
 
-  const ROOMS = [['cellar', 'the cellar'], ['cold', 'the cold room'], ['motel', 'room 13'], ['chapel', 'the chapel'], ['ward', 'ward 6']];
+  const ROOMS = [['cellar', 'the cellar'], ['cold', 'the cold room'], ['motel', 'room 13'], ['chapel', 'the chapel'], ['ward', 'ward 6'], ['woods', 'the clearing']];
   function rulesHTML() {
     const host = S.hostId === ME, st = S.settings;
     const seg = (k, opts) => `<div class="seg">${opts.map(([v, l]) =>
@@ -1354,6 +1354,7 @@
     localStorage.setItem('df_look', JSON.stringify(myLook));
   }
   let mirrorOpen = false;
+  const faceLink = () => Scene.mirror ? ` <button type="button" class="link face-link" data-act="mirror">you are ${esc((FACES.find(f => f[0] === myLook.mask) || FACES[0])[1])}. change your face</button>` : '';
   const canDress = () => !!S && !!mine() && (S.phase === 'lobby' || S.phase === 'over');
   function setLook(patch) {
     myLook = { ...myLook, ...patch };
@@ -1443,6 +1444,7 @@
         break;
       }
       case 'face': setLook({ mask: b.dataset.v }); break;
+      case 'mirror': openMirror(true); break;
       case 'coat': setLook({ coat: b.dataset.v || null }); break;
       case 'habit': setLook({ habit: b.dataset.v }); break;
     }

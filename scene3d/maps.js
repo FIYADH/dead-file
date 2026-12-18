@@ -229,6 +229,57 @@ export function makeRooms(c) {
 
   /* ---------------- the rooms ---------------- */
   const ROOMS = {
+    // the clearing: no walls, only trees, rain, a car with its lights on the table, one bulb on a wire
+    woods() {
+      const g = new THREE.Group(), step = [];
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), std({ map: rep(tex(mud()), 8), roughness: 0.55, metalness: 0.05 }));
+      ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; g.add(ground);
+      const barkM = std({ map: rep(tex(bark()), 1, 3), roughness: 0.95 });
+      for (let i = 0; i < 34; i++) {
+        const a = rand(0, Math.PI * 2), r = i < 12 ? rand(2.4, 4.2) : rand(4.2, 11), rad = rand(0.1, 0.3), h = rand(7, 12);
+        const t = cyl(g, barkM, rad * 0.7, rad, h, Math.cos(a) * r, h / 2, Math.sin(a) * r, 9);
+        t.rotation.z = rand(-0.05, 0.05); t.rotation.x = rand(-0.05, 0.05);
+        for (let k = 0; k < 3; k++) { const b = cyl(g, barkM, 0.02, rand(0.04, 0.07), rand(0.8, 2), t.position.x, rand(2.5, 6), t.position.z, 6); b.rotation.z = rand(0.6, 1.3) * (Math.random() < 0.5 ? -1 : 1); b.rotation.y = rand(0, 6.3); }
+      }
+      // the car, its lights left on, pointed at the table
+      const car = new THREE.Group(); car.position.set(3.6, 0, 2.4); car.lookAt(0, 0, 0); g.add(car);
+      const paint = std({ color: 0x15171a, metalness: 0.6, roughness: 0.35 });
+      const bodyC = new THREE.Mesh(new RoundedBoxGeometry(1.8, 0.62, 4.3, 3, 0.12), paint); bodyC.position.y = 0.62; bodyC.castShadow = true; car.add(bodyC);
+      const cab = new THREE.Mesh(new RoundedBoxGeometry(1.6, 0.55, 2.1, 3, 0.15), std({ color: 0x0b0c0e, metalness: 0.5, roughness: 0.2 })); cab.position.set(0, 1.18, -0.3); car.add(cab);
+      for (const [x, z] of [[-0.85, 1.35], [0.85, 1.35], [-0.85, -1.35], [0.85, -1.35]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.24, 18), std({ color: 0x070707, roughness: 0.9 })); w.rotation.z = Math.PI / 2; w.position.set(x, 0.33, z); car.add(w); }
+      const lampM = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.0, 2.4) });
+      for (const x of [-0.6, 0.6]) {
+        const hl = new THREE.Mesh(new THREE.CircleGeometry(0.11, 20), lampM); hl.position.set(x, 0.7, 2.152); car.add(hl);
+        const sp = new THREE.SpotLight(0xfff0d0, 7, 12, 0.32, 0.6, 1.3); sp.position.set(x, 0.7, 2.2); car.add(sp);
+        const tg = new THREE.Object3D(); tg.position.set(x * 0.3, 0.2, 8); car.add(tg); sp.target = tg;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.9, 4.5, 24, 1, true), new THREE.ShaderMaterial({
+          vertexShader: 'varying float vY; varying vec3 vN; varying vec3 vV; void main(){ vY = position.y; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+          fragmentShader: 'varying float vY; varying vec3 vN; varying vec3 vV; void main(){ float h = clamp(0.5 + vY / 4.5, 0.0, 1.0); float f = pow(abs(dot(vN, vV)), 2.0); gl_FragColor = vec4(vec3(1.0, 0.95, 0.85) * 0.05 * h * h * f, 1.0); }',
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+        cone.position.set(x, 0.7, 2.2 + 2.25); cone.rotation.x = -Math.PI / 2; car.add(cone);
+      }
+      // a little moon through the branches, enough to see the trees stand there
+      const moon = new THREE.DirectionalLight(0x4a5c80, 0.55); moon.position.set(-4, 9, -3); g.add(moon);
+      // the wire the bulb hangs from, strung between two trees
+      const wireM = std({ color: 0x0a0a0a });
+      for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 4.6, 4), wireM); w.position.set(s * 2.1, 4.15, -0.3); w.rotation.z = s * Math.PI / 2.15; g.add(w); }
+      // rain: streaks falling through the light
+      const N = 1400, pos = new Float32Array(N * 6), seeds = [];
+      for (let i = 0; i < N; i++) { const a = rand(0, Math.PI * 2), r = Math.sqrt(Math.random()) * 4.5; seeds.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, y: rand(0, 5), v: rand(6, 8) }); }
+      const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0x8a96a0, transparent: true, opacity: 0.32, depthWrite: false }));
+      rain.frustumCulled = false; g.add(rain);
+      step.push((dt) => {
+        for (let i = 0; i < N; i++) {
+          const p = seeds[i]; p.y -= p.v * dt;
+          const top = Math.hypot(p.x, p.z) < 0.78 ? 0.77 : 0.01; // it lands on the table or in the mud
+          if (p.y < top) { p.y += 5; }
+          pos.set([p.x, p.y, p.z, p.x + 0.01, p.y + 0.12, p.z], i * 6);
+        }
+        rg.attributes.position.needsUpdate = true;
+      });
+      return { g, step, lamp: { style: 'bare', color: 0xffd6a8, intensity: 8, beam: [0.9, 0.85, 0.75], bulb: [4, 3.2, 2.2] }, fog: [0x070a0d, 0.12], bg: 0x030405, fill: [0x2a3442, 0x0a0806, 0.45], table: 'wet', sound: 'woods' };
+    },
     // a cellar: concrete, pipes, days counted on the wall, a mattress somebody slept on
     cellar() {
       const g = new THREE.Group(), step = [];
@@ -442,6 +493,26 @@ export function makeRooms(c) {
     }
   };
 
+  function bark() {
+    const [cv, g] = cnv(256, 512);
+    g.fillStyle = '#1c1915'; g.fillRect(0, 0, 256, 512);
+    for (let i = 0; i < 70; i++) { g.strokeStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '70,64,56'},${rand(0.3, 0.7)})`; g.lineWidth = rand(2, 7); const x = rand(0, 256); g.beginPath(); for (let y = 0; y <= 512; y += 16) g.lineTo(x + Math.sin(y * 0.02 + i) * 6 + rand(-2, 2), y); g.stroke(); }
+    for (let i = 0; i < 10; i++) blot(g, rand(0, 256), rand(0, 512), rand(10, 40), `rgba(${rand(25, 40) | 0},${rand(40, 55) | 0},${rand(20, 30) | 0},.4)`);
+    return cv;
+  }
+  function mud() {
+    const [cv, g] = cnv(1024, 1024);
+    g.fillStyle = '#17130e'; g.fillRect(0, 0, 1024, 1024);
+    grime(g, 1024, 1024, 80, 0.6);
+    // dead leaves pressed into the mud
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = `rgba(${rand(50, 90) | 0},${rand(30, 50) | 0},${rand(12, 22) | 0},${rand(0.3, 0.7)})`;
+      g.save(); g.translate(rand(0, 1024), rand(0, 1024)); g.rotate(rand(0, 6.3)); g.beginPath(); g.ellipse(0, 0, rand(4, 11), rand(2, 5), 0, 0, Math.PI * 2); g.fill(); g.restore();
+    }
+    for (let i = 0; i < 12; i++) blot(g, rand(0, 1024), rand(0, 1024), rand(40, 120), 'rgba(4,6,8,.55)'); // puddles
+    return cv;
+  }
+
   const tableMats = {};
   function tableMat(kind, woodTex) {
     if (tableMats[kind]) return tableMats[kind];
@@ -450,6 +521,7 @@ export function makeRooms(c) {
     else if (kind === 'enamel') { const [cv, g] = cnv(1024, 1024); g.fillStyle = '#8a867b'; g.fillRect(0, 0, 1024, 1024); grime(g, 1024, 1024, 40, 0.45); for (let i = 0; i < 30; i++) { g.fillStyle = '#1a1816'; g.beginPath(); g.ellipse(rand(0, 1024), rand(0, 1024), rand(3, 16), rand(2, 10), rand(0, 3), 0, 7); g.fill(); } for (let i = 0; i < 8; i++) splat(g, rand(200, 820), rand(200, 820), rand(8, 22), `rgba(${rand(60, 90) | 0},8,8,${rand(0.4, 0.7)})`); m = std({ map: tex(cv), roughness: 0.55, metalness: 0.05 }); }
     else if (kind === 'laminate') { const t = woodTex(); m = std({ map: t, color: 0xc89a70, roughness: 0.35, metalness: 0.02 }); }
     else if (kind === 'dark') { const t = woodTex(); m = std({ map: t, color: 0x6a5a50, roughness: 0.7, metalness: 0.02 }); }
+    else if (kind === 'wet') { const t = woodTex(); m = new THREE.MeshPhysicalMaterial({ map: t, color: 0x8a7a6a, roughness: 0.4, metalness: 0.02, clearcoat: 0.9, clearcoatRoughness: 0.15 }); }
     else m = std({ map: woodTex(), roughness: 0.55, metalness: 0.05 });
     tableMats[kind] = m;
     return m;
