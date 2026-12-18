@@ -502,6 +502,8 @@
     $('#stage').classList.toggle('has-banner', !!b);
   }
 
+  // the face they wore, after their name
+  const faceOf = p => { const f = p.look && FACES.find(x => x[0] === p.look.mask); return f ? ` <span class="face-of">${f[1]}</span>` : ''; };
   function overHTML() {
     const ps = S.players, win = S.winners || [];
     const surv = ps.filter(p => win.includes(p.id));
@@ -512,11 +514,11 @@
     const word = { deleted: 'deleted', wiped: 'wiped', failed: 'escaped deletion', refused: 'never deleted', pending: 'deleting…' };
     const deadRow = p => {
       const by = killedBy[p.id] && killedBy[p.id] !== p.id ? ` &middot; betrayed by ${esc(nameOf(killedBy[p.id]))}` : '';
-      return `<div><span class="k blood">dead</span><span>${esc(p.name)} &nbsp;<s>${esc(p.file ? p.file.name : '')}</s> &nbsp;<span class="note">${word[p.deleteState] || ''}${by}</span>${p.lastWords ? `<span class="words">&ldquo;${esc(p.lastWords)}&rdquo;</span>` : ''}</span></div>`;
+      return `<div><span class="k blood">dead</span><span>${esc(p.name)}${faceOf(p)} &nbsp;<s>${esc(p.file ? p.file.name : '')}</s> &nbsp;<span class="note">${word[p.deleteState] || ''}${by}</span>${p.lastWords ? `<span class="words">&ldquo;${esc(p.lastWords)}&rdquo;</span>` : ''}</span></div>`;
     };
     return `<div class="b-kicker">game over</div><div class="b-title">${title}</div>
       <div class="results">
-        ${surv.length ? `<div><span class="k">survived</span><span>${surv.map(p => esc(p.name)).join(' &middot; ')}</span></div>` : ''}
+        ${surv.length ? `<div><span class="k">survived</span><span>${surv.map(p => esc(p.name) + faceOf(p)).join(' &middot; ')}</span></div>` : ''}
         ${dead.map(deadRow).join('')}
         ${fled.length ? `<div><span class="k">fled</span><span>${fled.map(p => esc(p.name)).join(' &middot; ')}</span></div>` : ''}
       </div>`;
@@ -1351,7 +1353,7 @@
   document.addEventListener('keydown', e => {
     if (typing(e)) return;
     if (e.code === 'Space' && canPull()) { e.preventDefault(); if (!e.repeat) holdStart(); return; }
-    if (e.key === 'Escape') { closeWhispers(); if (mirrorOpen) openMirror(false); }
+    if (e.key === 'Escape') { closeWhispers(); $('#keys').hidden = true; if (mirrorOpen) openMirror(false); }
     if (S && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && /^[ds]$/i.test(e.key)) { doAct(e.key.toLowerCase() === 'd' ? 'drink' : 'smoke'); return; }
     if (S && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9]$/.test(e.key)) {
       sendWhisper(e.key === '0' ? 9 : Number(e.key) - 1);
@@ -1408,6 +1410,8 @@
     if (Scene.act && Scene.act(ME, kind)) { lastAct = Date.now(); send({ t: 'act', what: kind }); }
   }
   $('#btnMirror').addEventListener('click', () => { SFX.unlock(); openMirror(!mirrorOpen); });
+  $('#btnKeys').addEventListener('click', e => { e.stopPropagation(); $('#keys').hidden = !$('#keys').hidden; });
+  document.addEventListener('click', e => { if (!e.target.closest('#keys, #btnKeys')) $('#keys').hidden = true; });
   $('#mrClose').addEventListener('click', () => openMirror(false));
   $('#btnDrink').addEventListener('click', () => doAct('drink'));
   $('#btnSmoke').addEventListener('click', () => doAct('smoke'));

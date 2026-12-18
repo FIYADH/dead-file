@@ -1407,7 +1407,7 @@ function build3D() {
       cap.position.y = 0.3; bottle.add(cap);
       for (const m of [bm, label, cap]) m.castShadow = true;
       // every prop stays inside the table's edge (radius 0.78 from the middle)
-      P.bottle = put(bottle, me ? 0.46 : 0.36, me ? 0.57 : 0.6); P.bottleLiq = bl; P.bottleLevel = rand(0.35, 0.9); P.cap = cap;
+      P.bottle = put(bottle, me ? 0.6 : 0.36, me ? 0.76 : 0.6); P.bottleLiq = bl; P.bottleLevel = rand(0.35, 0.9); P.cap = cap;
       P.byaw = bottle.rotation.y = rand(0, 6.3);
     }
     if (hab === 'smoke' || hab === 'both') {
@@ -2158,7 +2158,10 @@ function build3D() {
     if (kind === 'drink' && !P.glass) kind = P.cig ? 'smoke' : null;
     if (kind === 'smoke' && !P.cig) kind = P.glass ? 'drink' : null;
     if (!kind) return false;
-    if (kind === 'drink' && P.glassLevel < 0.15 && P.bottleLevel > 0.06) kind = 'pour';
+    if (kind === 'drink' && P.glassLevel < 0.15 && P.bottleLevel > 0.06) {
+      // your own bottle stands out of reach and out of view: the glass is simply full again
+      if (f.isMe) { P.glassLevel = 0.8; P.bottleLevel = Math.max(0, P.bottleLevel - 0.1); } else kind = 'pour';
+    }
     if (f.act && f.act.kind === kind) return false;
     if (f.act) endAct(f);
     f.act = { kind, t: 0, then: kind === 'pour' ? 'drink' : null };
