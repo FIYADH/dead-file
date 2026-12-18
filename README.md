@@ -7,12 +7,27 @@ The revolver has 7 chambers. When it fires, the file of whoever it points at is 
 It is a desktop game (an installer, a desktop icon, its own window) that plays over a server in the cloud.
 Nobody's computer or router is a server.
 
+## Download and play
+
+1. Open **[Releases](https://github.com/FIYADH/dead-file/releases/latest)** and download `DEAD-FILE-Setup-<version>.exe`
+   from **Assets**.
+2. Run it. Windows shows "Windows protected your PC" because the game is not code-signed: click **More info**, then
+   **Run anyway**. It installs in a few seconds, without admin rights, and puts an icon on the desktop.
+3. Read the disclaimer, type your name, then **Open a table** and send the code to your friends (they type it and
+   press **Join**), or **Play alone** against the strangers.
+
+You need Windows and an internet connection. No install at all: play in Chrome or Edge on a computer at
+**https://dead-file.dead-file-cloud.workers.dev**.
+
+The green **Code** button downloads the source code, not the game. Do not open `game.js` or the other files: they
+do not run on their own.
+
 ## How it is built
 
 | Part | Where | What it does |
 |---|---|---|
 | `game.js`, `util.js` | shared | All the rules. Only this code knows where the rounds are. |
-| `cloud/` | Cloudflare Workers | The table server: one Durable Object runs every table. Also serves the game in the browser. |
+| `cloud/` | Cloudflare Workers | The table server: one Durable Object runs every table. Also serves the game in the browser. Kept on the owner's PC, not in this repository. |
 | `desktop/` | players' PCs | The game app (Electron). Picks and deletes the one file the player bets. |
 | `public/` | both | The game screens. The app bundles them; the cloud serves them to browsers. |
 | `scene3d/` | build step | The 3D first-person table; `npm run build:scene` writes `public/scene3d.js`. |
@@ -21,7 +36,8 @@ Nobody's computer or router is a server.
 ## Put the server online (once)
 
 Live at **https://dead-file.dead-file-cloud.workers.dev** (Cloudflare account signed in on this PC with `npx wrangler login`).
-After changing the game, upload it again:
+The `cloud/` folder (the Worker and its settings) is not published here; it lives only on the PC that deploys it.
+After changing the game, upload it again from that PC:
 
 ```
 cd cloud
