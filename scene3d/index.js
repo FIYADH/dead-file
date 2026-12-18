@@ -997,8 +997,10 @@ function build3D() {
       const coat = new THREE.MeshStandardMaterial({ map: fabricTex(lk.coat ? COATS[lk.coat] : st.coat, true), normalMap: clothNormal, normalScale: new THREE.Vector2(1.9, 1.9), roughness: 0.93, side: THREE.DoubleSide });
       this.coat = coat;
       this.handMat = st.bare ? skinMat : gloveMat;
-      this.chair = makeChair(); this.root.add(this.chair);
-      this.torso = new THREE.Group(); this.torso.position.set(0, 0.5, -0.05); this.root.add(this.torso);
+      // the chair, the body and the legs move together when the chair goes over backwards
+      this.seat = new THREE.Group(); this.root.add(this.seat);
+      this.chair = makeChair(); this.seat.add(this.chair);
+      this.torso = new THREE.Group(); this.torso.position.set(0, 0.5, -0.05); this.seat.add(this.torso);
       const parts = [];
       const tg = torsoGeometry(this.seed);
       const body = new THREE.Mesh(tg, coat); body.castShadow = true; body.receiveShadow = true; this.torso.add(body); parts.push(body);
@@ -1022,8 +1024,8 @@ function build3D() {
       this.bodyParts = parts;
       // legs under the table
       for (const s of [-1, 1]) {
-        const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.34, 4, 10), coat); th.rotation.x = Math.PI / 2; th.position.set(s * 0.1, 0.5, 0.15); th.castShadow = true; this.root.add(th);
-        const sh = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.38, 4, 10), coat); sh.position.set(s * 0.1, 0.26, 0.34); this.root.add(sh);
+        const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.34, 4, 10), coat); th.rotation.x = Math.PI / 2; th.position.set(s * 0.1, 0.5, 0.15); th.castShadow = true; this.seat.add(th);
+        const sh = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.38, 4, 10), coat); sh.position.set(s * 0.1, 0.26, 0.34); this.seat.add(sh);
       }
       // arms: [right (the gun arm), left]
       this.arms = [0, 1].map(k => {
@@ -1592,8 +1594,24 @@ function build3D() {
     if (selfShot || (sh && sh.headWorld().distanceTo(head) < 1.25)) bloodyGun(selfShot);
     // sitting close, it reaches your face too
     if (ME && figs.get(ME) && !v.isMe && !mirrorOn) { const d = camera.position.distanceTo(head); if (d < 1.8) spatterLens(head, Math.max(0.3, 1.5 - d * 0.7)); }
+    // the table reacts: hands over faces, a scream caught in the throat; a betrayer may laugh
+    for (const o of figs.values()) {
+      if (o === v || o.isMe || o.dead) continue;
+      if (o === sh && !selfShot) {
+        if (Math.random() < 0.5) { o.laughT = 2.6; setTimeout(() => { voice(o, 'laugh'); say(o, Math.random() < 0.5 ? '(laughing)' : 'hahaha', 'soft'); }, 700); }
+        else o.shock = rand(2.5, 3.5);
+      } else if (Math.random() < 0.75) o.shock = rand(2.2, 4.2);
+    }
+    // the ones sitting close wear some of it
+    for (const o of figs.values()) {
+      if (o === v || o.isMe || o.dead) continue;
+      const d = o.headWorld().distanceTo(head);
+      if (d < 1.5) spatterOn(o, head, Math.min(1, (1.5 - d) / 0.8));
+    }
     // the chair goes back; what stood on the table goes over
     knockProps(v, dir);
+    // most fall forward onto the table; some are thrown back, chair and all, onto the floor
+    v.fall = !v.isMe && !reduced && (forceFall ? forceFall === 'back' : Math.random() < (selfShot ? 0.25 : 0.4)) ? 'back' : 'table';
     kill(v, false);
     if (victimId === ME) camState.deadT = 0;
     if (window.SFX && SFX.splat) setTimeout(() => SFX.splat(), 90);
@@ -1601,6 +1619,7 @@ function build3D() {
 
   function kill(f, quiet) {
     f.dead = true; f.deadT = quiet ? 5 : 0; f.thud = !!quiet;
+    if (quiet || !f.fall) f.fall = 'table';
     if (quiet) { f.lean = 0.92; f.headP = 1.15; }
     if (gun.holder === f) setTimeout(() => { if (gun.holder === f) { release(); dropGun(f); } }, quiet ? 0 : 140);
   }
@@ -1615,6 +1634,8 @@ function build3D() {
     if (f.paperU) f.paperU.uBurn.value = 0;
     if (f.ash) f.ash.visible = false;
     f.burned = false;
+    f.fall = undefined; f.tip = undefined; f.tipV = 0; f.poolY = undefined;
+    f.seat.rotation.set(0, 0, 0); f.seat.position.set(0, 0, 0);
     if (f.props) {
       const P = f.props;
       if (P.fall) { for (const o of P.fall.objs) { o.m.position.copy(o.spot); o.m.quaternion.identity(); } if (P.bottle) P.bottle.rotation.y = P.byaw || 0; P.fall = null; }
@@ -1824,7 +1845,7 @@ function build3D() {
   }
   // the pool reaches the edge of the table, then it drips to the floor
   function stepRun(f, dt) {
-    if (!f.poolAt || !f.runDir) return;
+    if (!f.poolAt || !f.runDir || f.poolY !== undefined) return; // on the floor it has nowhere to run
     f.runT += dt;
     if (!f.run) {
       f.run = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x46020b, roughness: 0.06, envMapIntensity: 1.2, transparent: true, alphaMap: blobTex(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
@@ -1886,7 +1907,7 @@ function build3D() {
     const perp = v3(-f.runDir.z, 0, f.runDir.x);
     f.poolLobes.forEach((l, i) => {
       const m = f.poolParts[i], k = 1 - Math.exp(-f.poolT / l.tau);
-      m.position.set(f.poolAt.x + f.runDir.x * l.a + perp.x * l.b, TABLE_Y + 0.002 + i * 0.0003, f.poolAt.z + f.runDir.z * l.a + perp.z * l.b);
+      m.position.set(f.poolAt.x + f.runDir.x * l.a + perp.x * l.b, (f.poolY ?? TABLE_Y + 0.002) + i * 0.0003, f.poolAt.z + f.runDir.z * l.a + perp.z * l.b);
       m.scale.set(0.01 + l.rx * k, 0.01 + l.ry * k, 1);
       m.rotation.z = l.rot;
     });
@@ -2078,8 +2099,8 @@ function build3D() {
   function voice(f, kind) { if (window.SFX && SFX.voice && !f.isMe) SFX.voice(kind, voiceOf(f)); }
 
   // someone just looked down the barrel
-  function onTargeted(f) {
-    f.panic = Math.floor(rand(0, 3));
+  function onTargeted(f, shock) {
+    f.panic = shock ? (Math.random() < 0.7 ? 1 : 2) : Math.floor(rand(0, 3));
     f.away = Math.random() < 0.5 ? -1 : 1;
     f.sobT = rand(1.2, 2.2); f.pleadT = rand(2.4, 4); f.noT = 0.9;
     f.heave = 1;
@@ -2092,7 +2113,7 @@ function build3D() {
     f.noT = Math.max(0, (f.noT || 0) - dt);
     f.sobT -= dt; f.pleadT -= dt;
     if (f.sobT <= 0) { f.sobT = rand(0.9, 2.1); f.heave = 1; if (Math.random() < 0.7) voice(f, 'sob'); }
-    if (f.pleadT <= 0) {
+    if (f.pleadT <= 0 && f.targetedNow) {
       f.pleadT = rand(3.2, 5.5); f.noT = Math.random() < 0.5 ? 0.8 : 0;
       say(f, LINES.plead[(Math.random() * LINES.plead.length) | 0]);
       voice(f, Math.random() < 0.5 ? 'plead' : 'whimper');
@@ -2223,6 +2244,22 @@ function build3D() {
   }
 
   // a body hits the table: the bottle and the glass go over, the vodka runs out
+  // somebody else's blood: flecks on the side of the mask that faced the shot, and on the coat
+  function spatterOn(f, from, amount) {
+    const local = f.head.worldToLocal(from.clone()).sub(f.headC).normalize();
+    const u = ((Math.atan2(local.z, -local.x) / (Math.PI * 2)) + 1) % 1, vv = Math.acos(Math.max(-1, Math.min(1, local.y))) / Math.PI;
+    const g = f.maskCanvas.getContext('2d'), W = f.maskCanvas.width, H = f.maskCanvas.height;
+    for (let i = 0; i < 40 * amount; i++) {
+      const x = u * W + rand(-110, 110) * amount, y = Math.max(H * 0.25, Math.min(H * 0.85, vv * H + rand(-70, 70)));
+      g.fillStyle = `rgba(${rand(90, 140) | 0},4,8,${rand(0.6, 0.95)})`; g.beginPath(); g.arc(x, y, rand(1.2, 4.5) * (0.5 + amount * 0.6), 0, Math.PI * 2); g.fill();
+    }
+    for (let i = 0; i < 3 * amount; i++) drip(g, u * W + rand(-70, 70) * amount, vv * H + rand(-30, 30), rand(30, 90), rand(1.6, 3), 'rgba(92,4,10,.85)');
+    f.maskTex.needsUpdate = true;
+    const sg = f.soakCanvas.getContext('2d'), side = f.root.worldToLocal(from.clone()).x > 0 ? 1 : -1;
+    sg.fillStyle = 'rgba(255,255,255,.85)';
+    for (let i = 0; i < 26 * amount; i++) { sg.beginPath(); sg.arc(128 + side * rand(10, 110) * -1 + rand(-20, 20), rand(20, 150), rand(1, 4), 0, Math.PI * 2); sg.fill(); }
+    f.soak.visible = true; f.soakTex.needsUpdate = true;
+  }
   function knockProps(f, dir) {
     f.chairKick = 1;
     const P = f.props;
@@ -2247,7 +2284,7 @@ function build3D() {
   function stepProps(f, dt, now) {
     const P = f.props;
     f.chairKick = Math.max(0, (f.chairKick || 0) - dt * 2.5);
-    const back = f.dead ? 0.085 : 0;
+    const back = f.dead && f.fall !== 'back' ? 0.085 : 0;
     f.chairBack = ease(f.chairBack || 0, back, f.chairKick > 0 ? 14 : 3, dt);
     f.chair.position.z = -f.chairBack; f.chair.rotation.x = -f.chairBack * 0.9;
     if (!P) return;
@@ -2319,10 +2356,11 @@ function build3D() {
       f.root.position.set(Math.cos(f.angle) * SEAT_R, 0, Math.sin(f.angle) * SEAT_R);
       f.root.lookAt(0, 0, 0);
       const isHolder = f === hf, targeted = live && aimF === f && hf && hf !== f;
-      const fearOn = !!targeted && !f.dead;
-      if (fearOn && !f.wasTargeted) onTargeted(f);
-      if (!fearOn && f.wasTargeted && !f.dead && phase === 'aftermath') { f.relief = 2.4; if (Math.random() < 0.8) { voice(f, 'relief'); say(f, LINES.relief[(Math.random() * LINES.relief.length) | 0], 'soft'); } }
-      f.wasTargeted = fearOn;
+      f.shock = Math.max(0, (f.shock || 0) - dt);
+      const fearOn = (!!targeted || f.shock > 0) && !f.dead;
+      if (fearOn && !f.wasTargeted) { onTargeted(f, !targeted); }
+      if (!targeted && f.wasAimed && !f.dead && phase === 'aftermath') { f.relief = 2.4; if (Math.random() < 0.8) { voice(f, 'relief'); say(f, LINES.relief[(Math.random() * LINES.relief.length) | 0], 'soft'); } }
+      f.wasTargeted = fearOn; f.wasAimed = !!targeted && !f.dead; f.targetedNow = !!targeted;
       f.fear = ease(f.fear || 0, fearOn ? 1 : 0, fearOn ? 6 : 1.4, dt);
       f.relief = Math.max(0, (f.relief || 0) - dt);
       f.heave = Math.max(0, (f.heave || 0) - dt * 3.2);
@@ -2350,7 +2388,8 @@ function build3D() {
         tHeadY += Math.sin(now * 0.41 + f.seed) * 0.07; tHeadP += Math.sin(now * 0.27 + f.seed * 1.7) * 0.035;
         if (!isHolder) tLean += Math.sin(now * 1.5 + f.seed) * 0.045 * danger;
       }
-      if (f.dead) { tLean = 0.92; tHeadP = 1.15; tYaw = f.yaw; tHeadY = 0; } // chest against the edge, face on the table
+      if (f.dead && f.fall === 'back') { tLean = -0.3; tHeadP = -0.55; tYaw = f.yaw; tHeadY = 0.35; } // thrown back against the chair
+      else if (f.dead) { tLean = 0.92; tHeadP = 1.15; tYaw = f.yaw; tHeadY = 0; } // chest against the edge, face on the table
       else if (isHolder && (!aimF || aimF === f) && phase !== 'aftermath') { tHeadP = 0.02 + f.hold * 0.05; tLean = 0.26; }
       else if (isHolder) { tHeadP = 0.05; tLean = 0.1; }
       else if (targeted) { tHeadP = 0.0; tLean = 0.05; }
@@ -2361,8 +2400,18 @@ function build3D() {
         tHeadP += ((f.panic === 1 ? 0.5 : f.panic === 2 ? 0.2 : -0.1) - tHeadP) * f.fear;
       }
       if (!f.dead && f.relief > 0) { const k = Math.min(1, f.relief); tHeadP += 0.4 * k; tLean += 0.16 * k; }
+      // laughing: the head goes back, the shoulders jump
+      f.laughT = Math.max(0, (f.laughT || 0) - dt);
+      if (!f.dead && f.laughT > 0 && f.laughT < 2.0) { tHeadP -= 0.25; tLean -= 0.06; if (Math.sin(now * 22) > 0.6) f.heave = Math.max(f.heave, 0.6); }
       if (f.act && f.act.tilt) tHeadP -= f.act.tilt * 0.6; // the head goes back with the glass
       if (f.isMe && mirrorOn && !f.dead) { tHeadP = 0.1 + Math.sin(now * 0.3) * 0.03; tLean = 0.14 + br * 0.01; } // you look back at yourself
+      // now and then a sharp look over the shoulder, at something nobody else heard
+      if (!f.dead && !f.isMe && !isHolder && f.fear < 0.1 && !reduced) {
+        f.glanceIn = (f.glanceIn === undefined ? rand(8, 30) : f.glanceIn) - dt;
+        if (f.glanceIn <= 0) { f.glanceIn = rand(14, 40); f.glanceT = 1.4; f.glanceDir = Math.random() < 0.5 ? -1 : 1; }
+      }
+      f.glanceT = Math.max(0, (f.glanceT || 0) - dt);
+      if (f.glanceT > 0) { const k = Math.sin(Math.min(1, (1.4 - f.glanceT) / 1.4) * Math.PI); tHeadY += f.glanceDir * 1.05 * Math.min(1, k * 1.6); tHeadP -= 0.12 * k; }
       f.lean = ease(f.lean, tLean, f.dead ? 3.2 : 4, dt);
       f.yaw = ease(f.yaw, tYaw, 3, dt);
       f.headP = ease(f.headP, tHeadP, 4, dt);
@@ -2387,6 +2436,27 @@ function build3D() {
           drops.push({ x: f.poolAt.x, y: TABLE_Y + 0.03, z: f.poolAt.z, vx: Math.cos(a) * sp, vy: rand(0.4, 1.4), vz: Math.sin(a) * sp, t: 0, r: rand(0.002, 0.006) });
         }
       }
+      // the chair tips over its back legs, hits the floor, bounces once
+      if (f.dead && f.fall === 'back') {
+        if (f.tip === undefined) { f.tip = 0; f.tipV = 0.9; }
+        if (f.tip < 1.36 || f.tipV > 0) {
+          f.tipV += (2.4 + Math.sin(f.tip) * 9) * dt; f.tip += f.tipV * dt;
+          if (f.tip >= 1.36) {
+            f.tip = 1.36;
+            if (!f.thud) {
+              f.thud = true; if (window.SFX && SFX.thud) { SFX.thud(); setTimeout(() => SFX.thud(), 180); }
+              const hw = f.headWorld();
+              f.poolY = 0.003; f.poolAt = v3(hw.x, 0, hw.z); f.runT = 0; f.pulseT = 0; f.beats = 0;
+              f.runDir = v3(hw.x - f.root.position.x, 0, hw.z - f.root.position.z).normalize();
+              startPool(f);
+            }
+            f.tipV = Math.abs(f.tipV) > 1 ? -f.tipV * 0.22 : 0;
+          }
+        }
+        const tip = f.tip;
+        f.seat.rotation.x = -tip;
+        f.seat.position.set(0, 0.22 * Math.sin(tip), -0.22 * (1 - Math.cos(tip)));
+      }
       if (f.dead && f.thud) { f.poolR = Math.min(1, f.poolR + dt / 3.5); stepRun(f, dt); stepPulse(f, dt); }
       if (f.dead && f.maskDrips) stepMaskDrips(f, dt);
       if (f.dead) stepSoak(f, dt);
@@ -2406,10 +2476,14 @@ function build3D() {
       const clench = (isHolder && phase === 'suspense' && (!aimF || aimF === f)) || f.shut > 0;
       f.wide = ease(f.wide, targeted ? 1 : 0, 6, dt);
       const lt = lookAt ? f.head.worldToLocal(lookAt.clone()) : v3(0, -0.4, 1);
+      // a blink every few seconds, more often when it gets bad
+      f.blinkIn = (f.blinkIn === undefined ? rand(1, 5) : f.blinkIn) - dt;
+      if (f.blinkIn <= 0) { f.blinkIn = rand(2, 6) / (1 + danger * 1.5 + f.fear); f.blinkT = 0.13; }
+      f.blinkT = Math.max(0, (f.blinkT || 0) - dt);
       for (const pp of f.pupils) {
         const d = lt.clone().sub(pp.base).normalize();
         pp.m.position.copy(pp.base).add(v3(d.x * 0.006, d.y * 0.004, 0));
-        pp.m.visible = !f.dead && !clench;
+        pp.m.visible = !f.dead && !clench && f.blinkT <= 0;
         pp.m.scale.setScalar(1 - f.wide * 0.4);
       }
       if (f.eyeball) { if (lookAt) f.eyeball.lookAt(lookAt); f.eyeball.rotateY(-Math.PI / 2); f.eyeball.visible = !clench || f.dead; }
@@ -2424,7 +2498,8 @@ function build3D() {
       let handR = onTable(-1), gunAxis = fwd.clone(), gunUp = UP.clone();
       const holding = gun.holder === f;
       const selfAim = isHolder && (!aimF || aimF === f) && phase !== 'aftermath' && !f.dead;
-      if (f.dead) handR = f.root.localToWorld(v3(-0.3 + (f.twitch > 0 ? 0.04 : 0), TABLE_Y + 0.02 + (f.twitch > 0 ? 0.03 : 0), 0.55));
+      if (f.dead && f.fall === 'back') { handR = shoulderR.clone().addScaledVector(right, 0.16).add(v3(0, -0.5, 0)); handR.y = Math.max(0.03, handR.y); }
+      else if (f.dead) handR = f.root.localToWorld(v3(-0.3 + (f.twitch > 0 ? 0.04 : 0), TABLE_Y + 0.02 + (f.twitch > 0 ? 0.03 : 0), 0.55));
       else if (isHolder && !holding) handR = gun.g.position.clone().add(v3(0, 0.03, 0));
       else if (isHolder && phase === 'aftermath') { handR = onTable(-1).add(v3(0, 0.04, 0)); gunAxis = fwd.clone(); }
       else if (selfAim) {
@@ -2486,14 +2561,15 @@ function build3D() {
         if (window.SFX && SFX.clack) SFX.clack();
       }
       // the other hand: it rests, keeps its habits (a drink, a smoke), or goes up in the sights
-      const freeHand = !f.dead && !fh && !(isHolder && (phase !== 'turn' || f.hold > 0.05)) && f.op > 0.5;
+      const freeHand = !f.dead && !fh && !isHolder && f.op > 0.5; // with the gun in hand there is no drinking
       if (f.act && !freeHand) endAct(f);
       if (!f.isMe && freeHand && f.habit !== 'none' && f.props) {
         f.nextAct = (f.nextAct === undefined ? rand(2, 9) : f.nextAct) - dt * (1 + danger * 1.5);
         if (!f.act && f.nextAct <= 0) { f.nextAct = rand(8, 18); startAct(f, pickHabit(f)); }
       }
       const smoker = !!(f.props && f.props.cig) && !f.dead;
-      const restL = f.dead ? f.root.localToWorld(v3(0.3, TABLE_Y + 0.02, 0.52))
+      const restL = f.dead && f.fall === 'back' ? (() => { const h = shoulderL.clone().addScaledVector(right, -0.16).add(v3(0, -0.5, 0)); h.y = Math.max(0.03, h.y); return h; })()
+        : f.dead ? f.root.localToWorld(v3(0.3, TABLE_Y + 0.02, 0.52))
         : selfAim ? f.root.localToWorld(v3(f.isMe ? 0.22 : 0.17, TABLE_Y + 0.03, f.isMe ? 0.5 : 0.37))
         : smoker && !fp ? f.root.localToWorld(v3(0.17, TABLE_Y + 0.1, 0.4)) : onTable(1);
       const ap = f.act && freeHand ? actPose(f, dt, now, fwd, right, restL) : null;
@@ -2660,12 +2736,13 @@ function build3D() {
   }
 
   let dbgCam = null; // tests only: look at one thing up close
+  let forceFall = null; // tests only
   let mirrorLight = null;
   function updateCamera(dt) {
     if (dbgCam) { camera.position.copy(dbgCam.pos); camera.lookAt(dbgCam.look); camera.fov = dbgCam.fov || 30; camera.updateProjectionMatrix(); return; }
     if (attract) {
       // a slow walk round the table, the picture pushed to the right of the words
-      const a = attract.t * 0.035 + 0.6, w = host.clientWidth, h = host.clientHeight;
+      const a = (reduced ? 0 : attract.t * 0.035) + 0.6, w = host.clientWidth, h = host.clientHeight;
       camera.position.set(Math.sin(a) * 2.6, 1.78 + Math.sin(attract.t * 0.11) * 0.05, Math.cos(a) * 2.6);
       camera.lookAt(0, 0.95, 0);
       camera.rotateZ(Math.sin(attract.t * 0.07) * 0.015);
@@ -2968,6 +3045,7 @@ function build3D() {
     mirror: on => { mirrorOn = !!on; },
     attract: (el, map) => setAttract(el, map),
     spin: sec => turnDrum(14 + ((Math.random() * 7) | 0), sec),
+    forceFall: k => { forceFall = k || null; },
     splatInfo: () => ({ table: splatMeshes.map(m => m.count), floor: floorSplats.map(m => m.count), decals: decals.count, drops: drops.length,
       sample: floorSplats.flatMap(m => Array.from({ length: Math.min(3, m.count) }, (_, i) => { const mm = new THREE.Matrix4(); m.getMatrixAt(i, mm); return new THREE.Vector3().setFromMatrixPosition(mm).toArray().map(v => +v.toFixed(2)); })),
       tsample: splatMeshes.flatMap(m => Array.from({ length: Math.min(2, m.count) }, (_, i) => { const mm = new THREE.Matrix4(); m.getMatrixAt(i, mm); return new THREE.Vector3().setFromMatrixPosition(mm).toArray().map(v => +v.toFixed(2)); })) }),

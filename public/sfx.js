@@ -361,6 +361,10 @@ window.SFX = (() => {
       utter({ ...base, t, dur: J(0.45, 0.8), f0: f0 * 2.4, f1: f0 * 1.9, v: 'm', v2: 'u', breath: 0.25, vib: f0 * 0.12, vibRate: 7, peak: 0.16, a: 0.05 });
     } else if (kind === 'plead') {
       for (let i = 0; i < 2; i++) utter({ ...base, t: t + i * 0.34, dur: 0.24, f0: f0 * (1.6 - i * 0.15), f1: f0 * (1.25 - i * 0.1), v: 'm', v2: 'o', breath: 0.3, vib: f0 * 0.05, peak: 0.22, a: 0.02 });
+    } else if (kind === 'laugh') {
+      // short, low, too pleased
+      const n = 4 + ((Math.random() * 3) | 0);
+      for (let i = 0; i < n; i++) utter({ ...base, t: t + i * 0.19, dur: 0.1, f0: f0 * (1.35 - i * 0.07), f1: f0 * (1.15 - i * 0.07), v: 'a', breath: 0.55, peak: 0.2 * (1 - i * 0.08), a: 0.012, wet: 0.5 });
     } else if (kind === 'relief') {
       utter({ ...base, t, dur: 0.5, v: 'h', v2: 'a', breath: 1, voiced: 0, peak: 0.12, a: 0.2, wet: 0.3 });
       utter({ ...base, t: t + 0.45, dur: J(0.9, 1.3), f0: f0 * 1.5, f1: f0 * 0.95, v: 'a', v2: 'u', breath: 0.6, vib: f0 * 0.1, vibRate: 6, peak: 0.19, a: 0.08 });

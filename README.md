@@ -34,7 +34,7 @@ The desktop game reads the server address from `desktop/config.json`.
 
 ```
 cd desktop
-npm run dist            # dist/DEAD-FILE-Setup-1.0.0.exe
+npm run dist            # dist/DEAD-FILE-Setup-<version>.exe
 ```
 
 Send that file to your friends. Windows shows "Windows protected your PC" the first time, because the game is not
@@ -52,22 +52,47 @@ desktop icon, and registers `deadfile://` links so an invite like `deadfile://jo
 
 ## The table (3D, first person)
 
-You sit at your own chair and see through your own eyes: your gloved hands on the table, your file on the table in
-front of you, and the others across it under one hanging lamp. Each one is one of five: a cracked plaster mask with
-empty eyes and a grin cut too wide, smoking; a long-haired man whose smile shows every tooth; an officer in a peaked
-cap and a leather gas mask with amber goggles; a plague doctor under a wide hat with a red-eyed crow on his shoulder;
-a grey rubber gas mask with a hose, under a hood. They stare at you; when someone has the gun, they watch it.
+You sit at your own chair and see through your own eyes: your hands on the table, your file on the table in front of
+you, and the others across it under the room's one light. They stare at you; when someone has the gun, they watch it.
 Thin, hunched bodies in heavy coats: real shoulders, arms that hang from them, fingers that drum on the table as the
-odds get worse, breathing, rocking. The world is drained of colour except for blood.
+odds get worse, breathing, rocking, blinking, looking over a shoulder at a sound nobody else heard. The world is drained
+of colour except for blood.
 
-The gun slides across the table to whoever has the turn. They pick it up and put the barrel in their own mouth, or aim
-it at the friend they chose (a red laser from the muzzle; when it is you, you look down the barrel). On your turn your
-own hand raises it to your mouth and you look down at it. The hammer cocks as the trigger is held and the hand shakes. A shot: muzzle flash, the head
-whips aside in a spray of blood and red mist, the body falls face-first into the splash, the heart keeps pumping for a
-few beats, the coat soaks through from the collar down, a wet pool creeps out unevenly, runs to the edge of the table
-and drips onto the floor.
-When the file is really deleted, its sheet of paper catches fire where it lies and lights the faces around it.
-If you are the one shot, your own blood hits your eyes and runs down while your view falls onto the table.
+**Your face.** Between games, "your face" in the top bar opens the mirror: the camera turns round and you see yourself
+across the table. Choose one of eight faces (a cracked plaster grin with a cigarette in its teeth, a long-haired smiler,
+an officer in a leather gas mask and a cap, a plague doctor with a crow, a grey rubber gas mask with a hose, a feed sack
+with the mouth sewn shut, a head wrapped in gauze with one bloodshot eye left, a cracked porcelain doll), a coat colour,
+and a habit: cigarettes, vodka, both or nothing. The others see exactly what you chose. The strangers in solo each wear a
+face nobody else at the table wears.
+
+**Habits.** Whoever has a habit keeps it at the table: a bottle, a shot glass and an ashtray stand by their place. They
+pour, drink with the head thrown back, put the glass down; they lift the cigarette, take a drag, and the smoke comes out
+a moment later. You do it too: **D** takes a drink and **S** a drag, in first person, and everyone at the table sees it.
+Nobody drinks with the gun in their hand.
+
+**The sights.** When the gun turns on someone they come apart: they lean away, shake their head, put their hands up or
+over their face, sob, and say things ("please", "i have a family", "it was just a file") in a voice made of breath and a
+throat, synthesized, nothing recorded. When it clicks they cry with relief. When it is you in the sights your own hands
+come up in front of you and you hear your own breath. When someone dies the rest flinch and cover their faces, and the
+one who betrayed them sometimes laughs.
+
+**The gun.** A seven-chamber revolver in worn blued steel with a checkered walnut grip. The cylinder turns one chamber
+at every pull and spins when someone spins it; the gun kicks when it fires and comes away bloody from a mouth.
+
+**A shot.** Muzzle flash, the head whips aside in a spray of blood and red mist, the heart keeps pumping for a few
+beats, the coat soaks through from the collar down. Most fall face-first onto the table, the chair scraping back, and a
+wet pool creeps out, runs to the edge and drips onto the floor; some are thrown back, chair and all, onto the floor. The
+bottle and the glass go over and the vodka runs out. Whoever sat close wears some of it, and so do you: it hits your
+view and runs down until you blink it away. When the file is really deleted, its sheet of paper catches fire where it
+lies. If you are the one shot, your own blood hits your eyes and runs down while your view falls onto the table.
+
+**The rooms.** The host chooses where the table stands: the cellar (concrete, pipes, days counted on the wall), the cold
+room (white tiles, a drain, meat hooks, a fluorescent tube that will not stay on), room 13 (peeling wallpaper, a bed, a
+television showing nothing, a NO VACANCY sign outside), the chapel (stone, pews, a moonlit window, candles everywhere) or
+ward 6 (green paint, iron beds, something under a sheet, writing on the walls). Each has its own light and its own sound.
+
+**The title.** Behind the title the table goes on without you: four strangers in the room you last chose drink, smoke,
+pass the gun, and once in a long while it fires.
 
 `scene3d/index.js` is the source (three.js). `npm run build:scene` bundles it into `public/scene3d.js`.
 Without WebGL the page falls back to the flat 2D table in `public/scene.js` (also used with `?flat`).

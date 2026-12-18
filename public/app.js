@@ -1195,8 +1195,15 @@
     el.hidden = false;
     requestAnimationFrame(() => el.classList.add('on'));
     const name = e.file ? e.file.name : 'your file';
+    // typed at a steady pace in real time, however slowly the frames come
     const line = async (s, after = 420) => {
-      for (const ch of s) { log.textContent += ch; if (ch !== ' ') SFX.type(); await wait(16); }
+      const t0 = performance.now();
+      let shown = 0;
+      while (shown < s.length) {
+        await wait(16);
+        const n = Math.min(s.length, Math.floor((performance.now() - t0) / 16) + 1);
+        if (n > shown) { log.textContent += s.slice(shown, n); shown = n; SFX.type(); }
+      }
       log.textContent += '\n';
       await wait(after);
     };
@@ -1637,6 +1644,7 @@
 
   cyl.api = makeCylinder($('#cylWrap'), 'tb');
   Scene.mount($('#scene'));
+  document.body.classList.toggle('three', !!Scene.is3D);
   cylDraw();
   tc.api = makeCylinder($('#titleCyl'), 'tt');
   tc.api.idle(false);
