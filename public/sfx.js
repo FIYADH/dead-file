@@ -1,7 +1,7 @@
 'use strict';
 /* DEAD FILE: every sound is synthesized here, no audio files. */
 window.SFX = (() => {
-  let ctx = null, comp, muffle, out, verb, noiseBuf, drone = null, tens = null;
+  let ctx = null, comp, muffle, out, verb, verbGain, noiseBuf, drone = null, tens = null;
   let muted = localStorage.getItem('df_mute') === '1';
   let bpm = 0, heartGain = 0.5, heartTimer = null;
   const beatListeners = [];
@@ -26,8 +26,8 @@ window.SFX = (() => {
 
     verb = ctx.createConvolver();
     verb.buffer = impulse(2.6, 3.4);
-    const vg = ctx.createGain(); vg.gain.value = 0.32;
-    verb.connect(vg); vg.connect(muffle);
+    verbGain = ctx.createGain(); verbGain.gain.value = 0.32;
+    verb.connect(verbGain); verbGain.connect(muffle);
     if (roomKind) setTimeout(() => room(roomKind), 0); // the room was chosen before there was any sound
   }
 
@@ -388,9 +388,25 @@ window.SFX = (() => {
 
   /* ---- each room sounds like itself ---- */
   let roomKind = null, roomLayer = null, roomTimer = null;
+  // how each room answers back: length of the tail, how fast it dies, how bright it is
+  const ECHO = { cellar: [2.6, 3.4, 0.32], cold: [1.7, 2.2, 0.42], motel: [0.9, 4.5, 0.22], chapel: [5.2, 2.4, 0.5], ward: [2.3, 2.8, 0.36], woods: [1.4, 5, 0.18] };
+  function echoFor(kind) {
+    const [sec, decay, gain] = ECHO[kind] || ECHO.cellar;
+    const len = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+      // tiles throw back a flutter; trees throw back a late, separate echo
+      if (kind === 'cold') for (let k = 1; k < 9; k++) { const at = Math.floor(ctx.sampleRate * 0.045 * k); if (at < len) d[at] += 0.6 / k; }
+      if (kind === 'woods') { const at = Math.floor(ctx.sampleRate * 0.38); for (let i = 0; i < 2000 && at + i < len; i++) d[at + i] += (Math.random() * 2 - 1) * 0.35 * (1 - i / 2000); }
+    }
+    verb.buffer = b;
+    verbGain.gain.setTargetAtTime(gain, now(), 0.3);
+  }
   function room(kind) {
     roomKind = kind;
     if (!ok()) return;
+    echoFor(kind);
     if (roomLayer) { const old = roomLayer; old.g.gain.setTargetAtTime(0.0001, now(), 0.6); setTimeout(() => old.nodes.forEach(n => { try { n.stop(); } catch { /* done */ } }), 3000); }
     clearInterval(roomTimer); roomTimer = null; roomLayer = null;
     const g = ctx.createGain(); g.gain.value = 0.0001; g.connect(muffle);
