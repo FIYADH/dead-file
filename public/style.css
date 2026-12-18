@@ -545,3 +545,26 @@ body.dressing .hud, body.dressing .sc3-labels { opacity: 0; }
 .sc3-say.soft { color: var(--dim); }
 .rules > .rule-wide { grid-column: 1 / -1; }
 .rule-wide .seg button { padding: 6px 9px; }
+
+/* ---------------- the title: the table goes on behind the words ---------------- */
+.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.title-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+.title-bg > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.title-bg::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(5, 4, 4, .97) 0%, rgba(5, 4, 4, .88) 30%, rgba(5, 4, 4, .35) 55%, rgba(5, 4, 4, 0) 75%),
+    linear-gradient(0deg, rgba(5, 4, 4, .8) 0%, rgba(5, 4, 4, 0) 22%);
+}
+body.attract .title-cyl, body.attract[data-phase="title"] .lamp { display: none; }
+.wordmark > span:first-child, .wordmark .strike { filter: url(#erode); }
+.wordmark { text-shadow: 0 0 40px rgba(140, 0, 10, .25); }
+/* the strike bleeds */
+.bleed { position: absolute; left: 0; right: 0; top: 52%; height: 0; pointer-events: none; }
+.bleed b { position: absolute; top: 0; width: .05em; border-radius: 0 0 .05em .05em; background: linear-gradient(#9c0f18, #5a0409); animation: bleed 9s cubic-bezier(.3, .1, .6, 1) infinite; }
+.bleed b:nth-child(1) { left: 22%; animation-delay: .4s; }
+.bleed b:nth-child(2) { left: 58%; width: .035em; animation-delay: 3.1s; animation-duration: 11s; }
+.bleed b:nth-child(3) { left: 81%; width: .028em; animation-delay: 6.2s; animation-duration: 8s; }
+.bleed b::after { content: ''; position: absolute; left: 50%; bottom: -.04em; width: .07em; height: .07em; transform: translateX(-50%); border-radius: 50%; background: #5a0409; }
+@keyframes bleed { 0% { height: 0; opacity: 1; } 70% { height: .4em; opacity: 1; } 100% { height: .45em; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bleed b { animation: none; height: .2em; } }

@@ -28,6 +28,7 @@ window.SFX = (() => {
     verb.buffer = impulse(2.6, 3.4);
     const vg = ctx.createGain(); vg.gain.value = 0.32;
     verb.connect(vg); vg.connect(muffle);
+    if (roomKind) setTimeout(() => room(roomKind), 0); // the room was chosen before there was any sound
   }
 
   function impulse(sec, decay) {
@@ -378,6 +379,44 @@ window.SFX = (() => {
     }, 380);
   }
 
+  /* ---- each room sounds like itself ---- */
+  let roomKind = null, roomLayer = null, roomTimer = null;
+  function room(kind) {
+    roomKind = kind;
+    if (!ok()) return;
+    if (roomLayer) { const old = roomLayer; old.g.gain.setTargetAtTime(0.0001, now(), 0.6); setTimeout(() => old.nodes.forEach(n => { try { n.stop(); } catch { /* done */ } }), 3000); }
+    clearInterval(roomTimer); roomTimer = null; roomLayer = null;
+    const g = ctx.createGain(); g.gain.value = 0.0001; g.connect(muffle);
+    const nodes = [];
+    const hum = (f, type, gain, q = 8) => {
+      const o = ctx.createOscillator(); o.type = type; o.frequency.value = f;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 2; bp.Q.value = q;
+      const og = ctx.createGain(); og.gain.value = gain;
+      o.connect(bp); bp.connect(og); og.connect(g); o.start(); nodes.push(o);
+    };
+    const hiss = (f, q, gain, lfoF = 0, lfoD = 0) => {
+      const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
+      const ng = ctx.createGain(); ng.gain.value = gain;
+      if (lfoF) { const l = ctx.createOscillator(); l.frequency.value = lfoF; const lg = ctx.createGain(); lg.gain.value = lfoD; l.connect(lg); lg.connect(bp.frequency); l.start(); nodes.push(l); }
+      n.connect(bp); bp.connect(ng); ng.connect(g); n.start(); nodes.push(n);
+    };
+    const every = (a, b, fn) => { const tick = () => { if (roomKind !== kind) return; fn(); roomTimer = setTimeout(tick, (a + Math.random() * (b - a)) * 1000); }; roomTimer = setTimeout(tick, (a + Math.random() * (b - a)) * 1000); };
+    if (kind === 'cold') { hum(120, 'sawtooth', 0.05, 12); hum(60, 'sine', 0.06, 2); hiss(5000, 0.7, 0.012); }
+    else if (kind === 'motel') { hiss(3200, 0.6, 0.03); hiss(900, 0.4, 0.02, 0.05, 300); every(9, 22, () => noise({ dur: 3.5, type: 'lowpass', f: 300, f2: 900, q: 0.6, peak: 0.06, a: 1.6, wet: 0.4 })); }
+    else if (kind === 'chapel') { hiss(500, 1.2, 0.06, 0.07, 260); hiss(1400, 2, 0.015, 0.11, 500); every(6, 14, () => { for (let i = 0; i < 5; i++) noise({ t: now() + Math.random() * 0.6, dur: 0.01, type: 'highpass', f: 3500, q: 1, peak: 0.05 }); }); }
+    else if (kind === 'ward') {
+      hum(50, 'sawtooth', 0.035, 6);
+      every(10, 25, () => { const f = 90 + Math.random() * 40; utter({ dur: 2.2, f0: f, f1: f * 0.8, v: 'o', v2: 'u', breath: 0.6, vib: 4, peak: 0.035, a: 0.8, wet: 1.2, muffled: true, pan: Math.random() * 2 - 1 }); });
+      every(14, 30, () => { thump(now(), 70, 40, 0.12, 0.3); noise({ dur: 0.4, type: 'bandpass', f: 1800, q: 6, peak: 0.03, wet: 1 }); });
+    } else {
+      every(3, 8, () => { const f = 1300 + Math.random() * 900; tone({ f, f2: f * 0.55, dur: 0.07, type: 'sine', peak: 0.035, a: 0.002, wet: 0.9 }); });
+      every(18, 40, () => { noise({ dur: 0.5, type: 'bandpass', f: 600, q: 5, peak: 0.05, wet: 1 }); tone({ f: 180, f2: 160, dur: 0.6, type: 'triangle', peak: 0.03, wet: 1 }); });
+    }
+    g.gain.setTargetAtTime(1, now(), 1.5);
+    roomLayer = { g, nodes };
+  }
+
   /* ---- the free hand: glass, bottle, cigarette ---- */
   function clink(level = 0.3) {
     if (!ok()) return;
@@ -427,7 +466,7 @@ window.SFX = (() => {
     unlock, heart, droneOn, onBeat: fn => beatListeners.push(fn),
     cockHalf, cockFull, release, dryFire, bang, spin, advance, clack, tension, tensionLevel,
     tick, key, type, glitch, impact, knock, whisper, haunt, aim, splat, thud, burn, drip,
-    voice, panic, clink, glassDown, pour, gulp, drag, exhale,
+    voice, panic, clink, glassDown, pour, gulp, drag, exhale, room,
     setMuted, get muted() { return muted; }
   };
 })();

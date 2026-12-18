@@ -16,9 +16,10 @@
 
   <!-- ============ TITLE ============ -->
   <section id="title" class="screen">
+    <div class="title-bg" id="titleBg" aria-hidden="true"></div>
     <div class="title-copy">
       <p class="eyebrow">alone or with up to 3 friends &middot; 7 chambers &middot; 1 round</p>
-      <h1 class="wordmark"><span>DEAD</span><span class="strike">FILE</span></h1>
+      <h1 class="wordmark"><span>DEAD</span><span class="strike">FILE<i class="bleed" aria-hidden="true"><b></b><b></b><b></b></i></span></h1>
       <p class="lede">Every player bets one real file from their computer. The gun goes around the table. When it fires, the file of whoever is holding it is deleted. For good.</p>
       <p class="appetite" id="appetite"></p>
 
@@ -98,6 +99,17 @@
 
   </section>
 </div>
+
+<!-- ink that has soaked into cheap paper and eaten at the edges of the letters -->
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <filter id="erode" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.035 0.6" numOctaves="2" seed="11" result="streak"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" result="grit"/>
+    <feDisplacementMap in="SourceGraphic" in2="streak" scale="6" xChannelSelector="R" yChannelSelector="G" result="moved"/>
+    <feComponentTransfer in="grit" result="holes"><feFuncA type="discrete" tableValues="1 1 1 1 1 1 0 1"/></feComponentTransfer>
+    <feComposite in="moved" in2="holes" operator="in"/>
+  </filter>
+</svg>
 
 <div class="vignette" aria-hidden="true"></div>
 <div class="grain" id="grain" aria-hidden="true"></div>

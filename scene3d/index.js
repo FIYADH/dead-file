@@ -16,6 +16,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeRooms } from './maps.js';
 
 const Flat = window.Scene; // the 2D table: the fallback, and the loser's own burning sheet
 
@@ -464,18 +465,13 @@ function build3D() {
   }
 
   /* ======================= the room ======================= */
+  // the table, the lamp, and the room around them: the room is swapped when the host chooses another
+  let rooms = null, room = null, lampGroup = null, fixtureG = null, tableTop = null, wideLight = null, lampBase = 9;
   function buildRoom() {
     scene.fog = new THREE.FogExp2(0x050403, 0.13);
     scene.background = new THREE.Color(0x030202);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: concreteTex('#2a2723', 70), roughness: 0.95 }));
-    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-    const wallMat = new THREE.MeshStandardMaterial({ map: concreteTex('#26231f', 50), roughness: 1, side: THREE.BackSide });
-    const room = new THREE.Mesh(new THREE.BoxGeometry(7, 4.2, 7), wallMat);
-    room.position.y = 2.1; room.receiveShadow = true; scene.add(room);
-    // the table
-    const wood = new THREE.MeshStandardMaterial({ map: woodTex(), roughness: 0.55, metalness: 0.05 });
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(TABLE_R, TABLE_R, 0.05, 96), wood);
-    top.position.y = TABLE_Y - 0.025; top.receiveShadow = true; top.castShadow = true; scene.add(top);
+    tableTop = new THREE.Mesh(new THREE.CylinderGeometry(TABLE_R, TABLE_R, 0.05, 96), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+    tableTop.position.y = TABLE_Y - 0.025; tableTop.receiveShadow = true; tableTop.castShadow = true; scene.add(tableTop);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(TABLE_R, 0.026, 12, 120), new THREE.MeshStandardMaterial({ color: 0x1a100a, roughness: 0.5 }));
     rim.rotation.x = Math.PI / 2; rim.position.y = TABLE_Y - 0.026; scene.add(rim);
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.32, TABLE_Y - 0.05, 24), new THREE.MeshStandardMaterial({ color: 0x120c08, roughness: 0.7 }));
@@ -484,15 +480,7 @@ function build3D() {
     lampPivot = new THREE.Group(); lampPivot.position.set(0, 4.1, 0); scene.add(lampPivot);
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 1.9, 6), new THREE.MeshStandardMaterial({ color: 0x0a0a0a }));
     cord.position.y = -0.95; lampPivot.add(cord);
-    const lamp = new THREE.Group(); lamp.position.y = -1.95; lampPivot.add(lamp);
-    const shadeMat = new THREE.MeshStandardMaterial({ color: 0x1c1d1a, metalness: 0.7, roughness: 0.45, side: THREE.DoubleSide });
-    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.25, 0.17, 40, 1, true), shadeMat);
-    lamp.add(shade);
-    const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.245, 0.165, 40, 1, true), new THREE.MeshBasicMaterial({ color: 0x6b5a3e, side: THREE.BackSide }));
-    lamp.add(inner);
-    bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 3.1, 2) });
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.04, 20, 16), bulbMat);
-    bulb.position.y = -0.06; lamp.add(bulb);
+    lampGroup = new THREE.Group(); lampGroup.position.y = -1.95; lampPivot.add(lampGroup);
     lampLight = new THREE.SpotLight(0xffd6a0, 9, 0, 1.12, 0.75, 1.4);
     lampLight.position.set(0, -0.07, 0);
     lampLight.castShadow = true;
@@ -500,21 +488,39 @@ function build3D() {
     lampLight.shadow.bias = -0.0004;
     lampLight.shadow.normalBias = 0.02;
     lampLight.shadow.camera.near = 0.1; lampLight.shadow.camera.far = 6;
-    lamp.add(lampLight);
+    lampGroup.add(lampLight);
     // the beam itself, faint in the dark
     beam = new THREE.Mesh(new THREE.ConeGeometry(1.08, 1.4, 48, 1, true), new THREE.ShaderMaterial({
-      uniforms: { uOp: { value: 0.06 } },
+      uniforms: { uOp: { value: 0.06 }, uCol: { value: new THREE.Vector3(1, 0.82, 0.6) } },
       vertexShader: 'varying float vY; varying vec3 vN; varying vec3 vV; void main(){ vY = position.y; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'uniform float uOp; varying float vY; varying vec3 vN; varying vec3 vV; void main(){ float h = clamp(0.5 + vY / 1.4, 0.0, 1.0); float f = pow(abs(dot(vN, vV)), 1.5); gl_FragColor = vec4(vec3(1.0, 0.82, 0.6) * uOp * h * h * f, 1.0); }',
+      fragmentShader: 'uniform float uOp; uniform vec3 uCol; varying float vY; varying vec3 vN; varying vec3 vV; void main(){ float h = clamp(0.5 + vY / 1.4, 0.0, 1.0); float f = pow(abs(dot(vN, vV)), 1.5); gl_FragColor = vec4(uCol * uOp * h * h * f, 1.0); }',
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
     }));
-    beam.position.y = -0.07 - 0.7; lamp.add(beam);
-    const tgt = new THREE.Object3D(); tgt.position.set(0, -2, 0); lamp.add(tgt); lampLight.target = tgt;
+    beam.position.y = -0.07 - 0.7; lampGroup.add(beam);
+    const tgt = new THREE.Object3D(); tgt.position.set(0, -2, 0); lampGroup.add(tgt); lampLight.target = tgt;
     fillLight = new THREE.HemisphereLight(0x3a3a48, 0x1a0e08, 0.55);
     scene.add(fillLight);
-    const wide = new THREE.SpotLight(0xffcf9a, 4, 0, 1.45, 1, 1.3);
-    wide.position.set(0, -0.07, 0); lamp.add(wide);
-    const wt = new THREE.Object3D(); wt.position.set(0, -2, 0); lamp.add(wt); wide.target = wt;
+    wideLight = new THREE.SpotLight(0xffcf9a, 4, 0, 1.45, 1, 1.3);
+    wideLight.position.set(0, -0.07, 0); lampGroup.add(wideLight);
+    const wt = new THREE.Object3D(); wt.position.set(0, -2, 0); lampGroup.add(wt); wideLight.target = wt;
+    rooms = makeRooms({ THREE, cnv, tex, blot, splat, drip, grime, line, rand, v3, TABLE_Y, RoundedBoxGeometry, clothNormal });
+    setRoom('cellar');
+  }
+  function setRoom(kind) {
+    if (room && room.kind === kind) return;
+    if (!rooms.kinds.includes(kind)) kind = 'cellar';
+    if (room && room.kind === kind) return;
+    if (room) { scene.remove(room.g); disposeTree(room.g); }
+    if (fixtureG) { lampGroup.remove(fixtureG); disposeTree(fixtureG); }
+    room = rooms.build(kind);
+    scene.add(room.g);
+    fixtureG = room.fixture; lampGroup.add(fixtureG); bulbMat = room.bulbMat;
+    scene.fog.color.set(room.fog[0]); scene.fog.density = room.fog[1]; scene.background.set(room.bg);
+    lampLight.color.set(room.lamp.color); wideLight.color.set(room.lamp.color); lampBase = room.lamp.intensity;
+    beam.material.uniforms.uCol.value.set(...room.lamp.beam);
+    fillLight.color.set(room.fill[0]); fillLight.groundColor.set(room.fill[1]); fillLight.intensity = room.fill[2];
+    tableTop.material = rooms.tableMat(room.table, woodTex);
+    if (window.SFX && SFX.room) SFX.room(room.kind);
   }
 
   /* ======================= the gun ======================= */
@@ -1382,6 +1388,7 @@ function build3D() {
   function sync(state, me, extras) {
     S = state; ME = me; X = extras || {};
     if (!S) return;
+    if (rooms) setRoom((S.settings && S.settings.map) || 'cellar');
     const lobby = S.phase === 'lobby';
     const mine = S.players.find(p => p.id === ME);
     const list = S.players.slice().sort((a, b) => mine ? ((a.seat - mine.seat + 4) % 4) - ((b.seat - mine.seat + 4) % 4) : a.seat - b.seat);
@@ -2416,10 +2423,96 @@ function build3D() {
     stepFX(dt);
   }
 
+  /* ======================= the title: the table goes on without you ======================= */
+  let attract = null, resizeObs = null;
+  const ATTRACT_IDS = ['s1', 's2', 's3', 's4'];
+  function attractState(phase, turn = null, aim = null, dead = []) {
+    return {
+      code: '----', phase, hostId: null, settings: { mode: 'last', turnSec: 20, spins: 0, rounds: 1, betrayals: 1, map: attract.map }, round: 1,
+      turnId: turn, aimId: aim, mustSelf: false, deadline: null, now: Date.now(), spun: false, gun: { pulls: 0, seal: '', rounds: 1 }, winners: null, witnesses: [],
+      players: ATTRACT_IDS.map((id, i) => ({ id, name: '', seat: i, armed: true, look: attract.looks[i], file: null, alive: !dead.includes(id), fate: dead.includes(id) ? 'shot' : null, deleteState: null, spins: 0, betrayals: 1, haunts: 0, connected: true }))
+    };
+  }
+  function moveTo(el) {
+    el.appendChild(renderer.domElement); el.appendChild(labelLayer);
+    host = el;
+    if (resizeObs) resizeObs.observe(el);
+    resize();
+  }
+  function clearTable() { for (const f of figs.values()) removeFig(f); figs.clear(); reset(); S = null; }
+  function setAttract(el, map) {
+    if (el) {
+      if (attract) { if (map && map !== attract.map) { attract.map = map; setRoom(map); } return; }
+      const pool = LOOKS.slice().sort(() => Math.random() - 0.5);
+      const habits = ['drink', 'smoke', 'both', 'drink'];
+      attract = { home: host, map: map || 'cellar', looks: pool.slice(0, 4).map((mask, i) => ({ mask, habit: habits[i] })), stage: 'idle', next: rand(3, 5), cycles: 0, t: 0 };
+      clearTable();
+      moveTo(el);
+      labelLayer.style.visibility = 'hidden';
+      sync(attractState('lobby'), null, { labels: {}, canAim: false });
+    } else if (attract) {
+      const home = attract.home;
+      attract = null;
+      clearTable();
+      camera.clearViewOffset();
+      labelLayer.style.visibility = '';
+      moveTo(home);
+    }
+  }
+  // now and then one of them takes the gun and points it somewhere; once in a long while it fires
+  function stepAttract(dt) {
+    const A = attract;
+    A.t += dt; A.next -= dt;
+    if (A.next > 0) return;
+    const alive = ATTRACT_IDS.filter(id => { const f = figs.get(id); return f && !f.dead; });
+    const go = (st) => sync(st, null, { labels: {}, canAim: false });
+    if (A.stage === 'idle') {
+      A.h = alive[(Math.random() * alive.length) | 0];
+      const others = alive.filter(id => id !== A.h);
+      A.tg = Math.random() < 0.6 && others.length ? others[(Math.random() * others.length) | 0] : A.h;
+      go(attractState('turn', A.h, A.tg)); danger = 0.35;
+      A.stage = 'hold'; A.next = rand(4.5, 6.5);
+    } else if (A.stage === 'hold') {
+      holdAnim(A.h, true); danger = 0.6;
+      A.stage = 'pull'; A.next = 1.6;
+    } else if (A.stage === 'pull') {
+      go(attractState('suspense', A.h, A.tg)); pull(A.h);
+      A.stage = 'fire'; A.next = rand(1.6, 2.6);
+    } else if (A.stage === 'fire') {
+      A.cycles++;
+      if (A.cycles % 4 === 3) {
+        bang(A.h, A.tg);
+        if (window.SFX && SFX.bang) SFX.bang();
+        go(attractState('aftermath', A.h, A.tg, [A.tg]));
+        A.stage = 'clean'; A.next = 10; danger = 0.4;
+      } else {
+        click(A.h, A.tg);
+        if (window.SFX && SFX.dryFire) SFX.dryFire();
+        go(attractState('aftermath', A.h, A.tg));
+        A.stage = 'rest'; A.next = 2.4; danger = 0.1;
+      }
+    } else if (A.stage === 'rest') {
+      go(attractState('lobby')); A.stage = 'idle'; A.next = rand(5, 9); danger = 0;
+    } else {
+      reset(); go(attractState('lobby')); A.stage = 'idle'; A.next = rand(6, 9); danger = 0;
+    }
+  }
+
   let dbgCam = null; // tests only: look at one thing up close
   let mirrorLight = null;
   function updateCamera(dt) {
     if (dbgCam) { camera.position.copy(dbgCam.pos); camera.lookAt(dbgCam.look); camera.fov = dbgCam.fov || 30; camera.updateProjectionMatrix(); return; }
+    if (attract) {
+      // a slow walk round the table, the picture pushed to the right of the words
+      const a = attract.t * 0.035 + 0.6, w = host.clientWidth, h = host.clientHeight;
+      camera.position.set(Math.sin(a) * 2.6, 1.78 + Math.sin(attract.t * 0.11) * 0.05, Math.cos(a) * 2.6);
+      camera.lookAt(0, 0.95, 0);
+      camera.rotateZ(Math.sin(attract.t * 0.07) * 0.015);
+      camera.fov = 50;
+      if (w > 900) camera.setViewOffset(w, h, -w * 0.17, 0, w, h); else camera.clearViewOffset();
+      camera.updateProjectionMatrix();
+      return;
+    }
     const meF = ME && figs.get(ME);
     const hf = holderId() ? figs.get(holderId()) : null;
     let pos, look;
@@ -2571,6 +2664,7 @@ function build3D() {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (!host || !host.offsetParent) return;
+    if (attract) stepAttract(dt);
     frame(dt);
     updateCamera(dt);
     // the lamp swings and settles; it can not hold steady when the odds are bad
@@ -2580,7 +2674,10 @@ function build3D() {
     flicker = Math.max(0, flicker - dt * 2.5);
     if (!reduced && danger > 0.45 && Math.random() < dt * 0.6) flicker = 0.4;
     const dim = flicker > 0 ? (Math.random() < 0.5 ? 0.25 : 1) : 1;
-    lampLight.intensity = 9 * dim;
+    if (room && room.flicker && !reduced && Math.random() < dt * room.flicker) flicker = Math.max(flicker, 0.25);
+    lampLight.intensity = lampBase * dim;
+    wideLight.intensity = 4 * dim * (lampBase / 9);
+    if (room) for (const fn of room.step) fn(dt, now / 1000);
     if (beam) beam.material.uniforms.uOp.value = 0.06 * dim;
     if (dust) dust.step(dt, p => {
       p.ph += dt * 0.4;
@@ -2589,7 +2686,8 @@ function build3D() {
       p.lit = Math.max(0, 1 - d / Math.max(0.05, coneR)) * dim;
       return true;
     });
-    bulbMat.color.setRGB(4 * dim, 3.1 * dim, 2 * dim);
+    const bc = room ? room.lamp.bulb : [4, 3.1, 2];
+    bulbMat.color.setRGB(bc[0] * dim, bc[1] * dim, bc[2] * dim);
     aberr = Math.max(0, aberr - dt * 1.5);
     const meF = ME && figs.get(ME);
     const targeted = S && meF && S.aimId === ME && S.turnId !== ME && (S.phase === 'turn' || S.phase === 'suspense');
@@ -2663,7 +2761,8 @@ function build3D() {
     fxPass = new ShaderPass(FX);
     composer.addPass(fxPass);
     composer.addPass(new OutputPass());
-    new ResizeObserver(resize).observe(host);
+    resizeObs = new ResizeObserver(resize);
+    resizeObs.observe(host);
     resize();
     // the mouse leans your view a little; clicking a figure aims at them
     host.addEventListener('pointermove', e => {
@@ -2699,6 +2798,7 @@ function build3D() {
     act: (id, kind) => { const f = figs.get(id); if (!f || f.dead || f.fear > 0.1) return false; return startAct(f, kind); },
     habit: id => { const f = figs.get(id); return f ? f.habit : null; },
     mirror: on => { mirrorOn = !!on; },
+    attract: (el, map) => setAttract(el, map),
     looks: () => LOOKS.slice(),
     burnAlone: (...a) => Flat.burnAlone(...a),
     mood: d => { danger = d; },

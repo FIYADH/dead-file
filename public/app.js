@@ -1494,6 +1494,7 @@
   function showTitle() {
     if (mirrorOpen) openMirror(false);
     $('#title').hidden = false;
+    if (Scene.attract) { document.body.classList.add('attract'); Scene.attract($('#titleBg'), localStorage.getItem('df_map') || 'cellar'); }
     $('#table').hidden = true;
     document.body.dataset.phase = 'title';
     document.body.classList.remove('suspense', 'targeted', 'can-aim');
@@ -1503,6 +1504,7 @@
     appetite();
   }
   function enterTable() {
+    if (Scene.attract) { Scene.attract(null); document.body.classList.remove('attract'); }
     $('#title').hidden = true;
     $('#table').hidden = false;
     $('#log').innerHTML = '';
