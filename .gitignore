@@ -5,3 +5,4 @@ cloud/.wrangler/
 desktop/node_modules/
 desktop/web/
 desktop/dist/
+cloud/
