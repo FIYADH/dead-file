@@ -2834,7 +2834,7 @@ function build3D() {
     // breathing, fear, the shot
     const t = performance.now() / 1000;
     const targeted = S && meF && S.aimId === ME && S.turnId !== ME && (S.phase === 'turn' || S.phase === 'suspense');
-    const fear = (targeted ? 0.6 : 0) + (meF && meF.hold) * 0.5 + (S && S.phase === 'suspense' && (S.turnId === ME || targeted) ? 0.5 : 0);
+    const fear = (targeted ? 0.6 : 0) + (meF ? meF.hold : 0) * 0.5 + (S && S.phase === 'suspense' && (S.turnId === ME || targeted) ? 0.5 : 0);
     if (!reduced) {
       camera.position.y += Math.sin(t * (1.3 + danger * 2)) * 0.004;
       const sh = shake * 0.03 + fear * 0.003;
@@ -3091,6 +3091,7 @@ function build3D() {
     spin: sec => turnDrum(14 + ((Math.random() * 7) | 0), sec),
     forceFall: k => { forceFall = k || null; },
     pause: on => { paused = !!on; },
+    camInfo: () => ({ pos: camera.position.toArray().map(v => +v.toFixed(2)), fov: camera.fov, paused, room: room && room.kind, cs: camState.pos && camState.pos.toArray().map(v => +v.toFixed(2)), look: camState.look && camState.look.toArray().map(v => +v.toFixed(2)), lamp: lampLight.intensity }),
     splatInfo: () => ({ table: splatMeshes.map(m => m.count), floor: floorSplats.map(m => m.count), decals: decals.count, drops: drops.length,
       sample: floorSplats.flatMap(m => Array.from({ length: Math.min(3, m.count) }, (_, i) => { const mm = new THREE.Matrix4(); m.getMatrixAt(i, mm); return new THREE.Vector3().setFromMatrixPosition(mm).toArray().map(v => +v.toFixed(2)); })),
       tsample: splatMeshes.flatMap(m => Array.from({ length: Math.min(2, m.count) }, (_, i) => { const mm = new THREE.Matrix4(); m.getMatrixAt(i, mm); return new THREE.Vector3().setFromMatrixPosition(mm).toArray().map(v => +v.toFixed(2)); })) }),
