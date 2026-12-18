@@ -30,6 +30,7 @@ function build3D() {
   const L1 = 0.31, L2 = 0.29;
   const HOLD_MS = 1300;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const LOW = localStorage.getItem('df_gfx') === 'low'; // for weak laptops: fewer pixels, softer shadows, no glow
   const UP = new THREE.Vector3(0, 1, 0);
   const ease = (v, t, k, dt) => v + (t - v) * (1 - Math.exp(-k * dt));
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -484,7 +485,7 @@ function build3D() {
     lampLight = new THREE.SpotLight(0xffd6a0, 9, 0, 1.12, 0.75, 1.4);
     lampLight.position.set(0, -0.07, 0);
     lampLight.castShadow = true;
-    lampLight.shadow.mapSize.set(2048, 2048);
+    lampLight.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
     lampLight.shadow.bias = -0.0004;
     lampLight.shadow.normalBias = 0.02;
     lampLight.shadow.camera.near = 0.1; lampLight.shadow.camera.far = 6;
@@ -1014,7 +1015,7 @@ function build3D() {
       this.soak = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ color: 0x3a0409, roughness: 0.24, metalness: 0.05, transparent: true, alphaMap: this.soakTex, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
       this.soak.scale.setScalar(1.004); this.soak.visible = false; this.torso.add(this.soak);
       const neckMat = this.look === 'porcelain' ? new THREE.MeshStandardMaterial({ color: 0xcfc6b8, roughness: 0.3 })
-        : this.look === 'bandage' ? new THREE.MeshStandardMaterial({ color: 0x9e937a, roughness: 0.95, normalMap: clothNormal })
+        : this.look === 'bandage' ? new THREE.MeshStandardMaterial({ color: 0x6f6756, roughness: 0.95, normalMap: clothNormal, normalScale: new THREE.Vector2(2, 2) })
         : st.bare ? skinMat : this.look === 'smiler' ? new THREE.MeshStandardMaterial({ color: 0x9c8458, roughness: 0.6 }) : new THREE.MeshStandardMaterial({ color: 0x15110e, roughness: 0.8 });
       const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.047, 0.11, 16), neckMat);
       neck.position.set(0, 0.55, 0.048); this.torso.add(neck); parts.push(neck);
@@ -2781,8 +2782,11 @@ function build3D() {
     camera.position.copy(camState.pos);
     camera.lookAt(camState.look);
     // a little of where the mouse is, so the room has depth
-    camState.yaw = ease(camState.yaw, camState.mx * 0.08, 4, dt);
-    camState.pitch = ease(camState.pitch, camState.my * 0.05, 4, dt);
+    // the mouse turns your head: a little near the middle, a real look to the side at the edges
+    const curve = m => Math.sign(m) * Math.pow(Math.min(1, Math.abs(m)), 1.6);
+    const free = mirrorOn ? 0.3 : 1;
+    camState.yaw = ease(camState.yaw, curve(camState.mx) * 0.36 * free, 3.5, dt);
+    camState.pitch = ease(camState.pitch, curve(camState.my) * 0.17 * free, 3.5, dt);
     camera.rotateY(-camState.yaw); camera.rotateX(-camState.pitch);
     // a drink: the head goes back
     camState.tilt = ease(camState.tilt || 0, meF && meF.act && !mirrorOn ? (meF.act.tilt || 0) : 0, 7, dt);
@@ -2896,13 +2900,13 @@ function build3D() {
       }`
   };
 
-  let last = performance.now(), realDt = 0;
+  let last = performance.now(), realDt = 0, paused = false;
   function loop(now) {
     requestAnimationFrame(loop);
     const dt = Math.min(0.1, (now - last) / 1000);
     realDt = Math.max(0, (now - last) / 1000);
     last = now;
-    if (!host || !host.offsetParent) return;
+    if (!host || !host.offsetParent || paused) return;
     if (attract) stepAttract(dt);
     frame(dt);
     updateCamera(dt);
@@ -2954,8 +2958,8 @@ function build3D() {
 
   function mount(container) {
     host = container;
-    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer = new THREE.WebGLRenderer({ antialias: !LOW, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(LOW ? Math.min(1, window.devicePixelRatio || 1) * 0.85 : Math.min(2, window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -3002,7 +3006,7 @@ function build3D() {
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
     bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.28, 0.5, 0.92);
-    composer.addPass(bloom);
+    if (!LOW) composer.addPass(bloom);
     fxPass = new ShaderPass(FX);
     composer.addPass(fxPass);
     composer.addPass(new OutputPass());
@@ -3046,6 +3050,7 @@ function build3D() {
     attract: (el, map) => setAttract(el, map),
     spin: sec => turnDrum(14 + ((Math.random() * 7) | 0), sec),
     forceFall: k => { forceFall = k || null; },
+    pause: on => { paused = !!on; },
     splatInfo: () => ({ table: splatMeshes.map(m => m.count), floor: floorSplats.map(m => m.count), decals: decals.count, drops: drops.length,
       sample: floorSplats.flatMap(m => Array.from({ length: Math.min(3, m.count) }, (_, i) => { const mm = new THREE.Matrix4(); m.getMatrixAt(i, mm); return new THREE.Vector3().setFromMatrixPosition(mm).toArray().map(v => +v.toFixed(2)); })),
       tsample: splatMeshes.flatMap(m => Array.from({ length: Math.min(2, m.count) }, (_, i) => { const mm = new THREE.Matrix4(); m.getMatrixAt(i, mm); return new THREE.Vector3().setFromMatrixPosition(mm).toArray().map(v => +v.toFixed(2)); })) }),

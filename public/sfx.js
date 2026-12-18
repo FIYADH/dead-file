@@ -373,6 +373,7 @@ window.SFX = (() => {
   // your own breath when a barrel looks at you
   let panicTimer = null;
   function panic(on) {
+    if (on && panicTimer) return; // already breathing: keep the rhythm
     clearInterval(panicTimer); panicTimer = null;
     if (!on || !ok()) return;
     let k = 0;

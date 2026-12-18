@@ -587,3 +587,5 @@ body.three .hud .cyl-wrap { opacity: .85; }
   background: linear-gradient(90deg, transparent 4%, rgba(120, 8, 14, .55) 9%, rgba(90, 4, 8, .35) 21%, transparent 27%, transparent 61%, rgba(100, 6, 10, .4) 66%, transparent 72%);
 }
 .log li time { color: #6d3b3b; }
+.build { margin: 18px 0 0; font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--faint); display: flex; gap: 18px; align-items: baseline; }
+.build .link { font-size: 10.5px; letter-spacing: .2em; text-transform: uppercase; }

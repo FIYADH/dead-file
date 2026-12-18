@@ -384,7 +384,7 @@
     renderDock();
     habitBar();
     mood();
-    SFX.panic(aiming && S.aimId === ME && S.turnId !== ME && !!mine() && mine().alive);
+    breathe();
   }
 
   function stateWord(p) {
@@ -1194,6 +1194,8 @@
     await wait(Scene.deathDelay || 180); // in 3D you first fall onto the table
     el.hidden = false;
     requestAnimationFrame(() => el.classList.add('on'));
+    // behind a black screen the table need not be drawn
+    setTimeout(() => { if (deathOpen && Scene.pause) Scene.pause(true); }, 400);
     const name = e.file ? e.file.name : 'your file';
     // typed at a steady pace in real time, however slowly the frames come
     const line = async (s, after = 420) => {
@@ -1259,6 +1261,7 @@
 
   function closeDeath() {
     deathOpen = false;
+    if (Scene.pause) Scene.pause(false);
     const el = $('#dead');
     el.classList.remove('on');
     setTimeout(() => { if (!deathOpen) el.hidden = true; }, 250);
@@ -1267,6 +1270,11 @@
   /* ---------------- hold to pull ---------------- */
   const canPull = () => !!S && S.phase === 'turn' && S.turnId === ME && Date.now() > spinLock && !hold && needGrip !== 'regrip';
 
+  // your own breath: in the sights, or with your finger on the trigger
+  function breathe() {
+    const me = mine();
+    SFX.panic(!!S && !!me && me.alive && (!!hold || (['turn', 'suspense'].includes(S.phase) && S.aimId === ME && S.turnId !== ME)));
+  }
   function holdStart() {
     if (!canPull()) return;
     SFX.unlock();
@@ -1278,6 +1286,7 @@
     document.body.classList.add('holding');
     document.body.classList.remove('can-aim');
     Scene.holdProgress(ME, 0);
+    breathe();
     const step = () => {
       if (!hold) return;
       const p = Math.min(1, (performance.now() - hold.t0) / HOLD_MS);
@@ -1310,6 +1319,7 @@
     if (ring) { ring.style.transition = 'stroke-dashoffset .25s'; ring.style.strokeDashoffset = '100'; }
     cyl.api.hammer(0, 220);
     Scene.holdAnim(ME, false);
+    breathe();
   }
   function fire() {
     cancelAnimationFrame(hold.raf);
@@ -1569,6 +1579,7 @@
       pendingJoin = code;
       tryJoin();
     });
+    if (NATIVE.version) $('#build').textContent = `dead file ${NATIVE.version}`;
     const term = $('#termDesktop');
     term.innerHTML = '<b>Only it</b><span>The game can touch one file: the one you choose. Nothing else on your computer.</span>';
   }
@@ -1591,6 +1602,13 @@
       : kind === 'solo' ? { t: 'solo', name, capable: CAN_STAKE, bots: 2, look: myLook, map }
       : { t: 'join', name, code, capable: CAN_STAKE, look: myLook });
   }
+
+  /* ---------------- graphics ---------------- */
+  const gfxLabel = () => { $('#btnGfx').textContent = `graphics: ${localStorage.getItem('df_gfx') === 'low' ? 'low' : 'high'}`; };
+  $('#btnGfx').hidden = !Scene.is3D;
+  gfxLabel();
+  // the renderer is built once, so the page starts again with the new setting
+  $('#btnGfx').addEventListener('click', () => { localStorage.setItem('df_gfx', localStorage.getItem('df_gfx') === 'low' ? 'high' : 'low'); location.reload(); });
 
   /* ---------------- disclaimer ---------------- */
   const disclaimerAccepted = () => localStorage.getItem('df_disclaimer') === '1';
