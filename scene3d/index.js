@@ -225,6 +225,78 @@ function build3D() {
       g.strokeStyle = 'rgba(30,28,24,.5)'; g.lineWidth = 4;
       g.beginPath(); g.ellipse(fx, H * 0.58, W * 0.105, H * 0.3, 0, 0, Math.PI * 2); g.stroke();
       splat(g, fx - 70, H * 0.7, 8, 'rgba(70,8,8,.7)');
+    } else if (kind === 'sack') {
+      // a feed sack pulled down over the head: coarse weave, two holes hacked out with a knife, the mouth sewn shut
+      fill('#6f5a3e');
+      for (let y = 0; y < H; y += 3) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '38,26,14' : '170,140,98'},${rand(0.05, 0.16)})`; g.fillRect(0, y, W, 1.5); }
+      for (let x = 0; x < W; x += 3) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '38,26,14' : '170,140,98'},${rand(0.05, 0.14)})`; g.fillRect(x, 0, 1.5, H); }
+      grime(g, W, H, 44, 0.5);
+      g.save(); g.globalAlpha = 0.32; g.fillStyle = '#24160c'; g.font = "700 70px 'IBM Plex Mono', monospace"; g.fillText('No 7', W * 0.6, H * 0.5);
+      g.font = "700 38px 'IBM Plex Mono', monospace"; g.fillText('FEED  50 KG', W * 0.57, H * 0.62); g.restore();
+      for (const s of [-1, 1]) {
+        const x = fx + s * W * 0.045, y = ey + 2, r0 = W * 0.024;
+        for (let k = 0; k < 2; k++) drip(g, x + rand(-8, 8), y + 22, rand(60, 130), rand(3, 6), 'rgba(48,18,8,.55)');
+        g.fillStyle = '#040302'; g.beginPath();
+        for (let i = 0; i <= 22; i++) { const a = i / 22 * Math.PI * 2, r = r0 * (1 + rand(-0.22, 0.22)); i ? g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.82) : g.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.82); }
+        g.fill();
+        g.strokeStyle = 'rgba(40,26,12,.85)'; g.lineWidth = 1.3;
+        for (let k = 0; k < 30; k++) { const a = rand(0, 6.3); line(g, x + Math.cos(a) * r0, y + Math.sin(a) * r0 * 0.8, x + Math.cos(a) * (r0 + rand(4, 13)), y + Math.sin(a) * (r0 * 0.8 + rand(3, 11))); }
+      }
+      const my = H * 0.68;
+      g.strokeStyle = '#140a04'; g.lineWidth = 3; line(g, fx - W * 0.052, my, fx + W * 0.052, my + 2);
+      for (let i = 0; i < 9; i++) { const x = fx - W * 0.045 + i * W * 0.0112; g.lineWidth = 3.4; line(g, x - 6, my - 10, x + 6, my + 10); line(g, x + 6, my - 10, x - 6, my + 10); }
+      blot(g, fx, my + 12, 46, 'rgba(70,10,8,.45)');
+      drip(g, fx + 10, my + 8, 130, 5, 'rgba(70,10,8,.72)'); drip(g, fx - 24, my + 8, 80, 4, 'rgba(70,10,8,.6)');
+    } else if (kind === 'bandage') {
+      // gauze wound round and round, yellowed, gone brown where it seeps; one eye left out
+      fill('#958a72');
+      // each turn of gauze goes round the head on a slant: up on one side, down on the other
+      for (let i = 0; i < 46; i++) {
+        const y0 = rand(-20, H + 10), amp = rand(10, 46) * (Math.random() < 0.5 ? -1 : 1), ph = rand(0, 6.3), wdt = rand(16, 30);
+        g.lineCap = 'butt';
+        g.strokeStyle = `rgba(${rand(150, 200) | 0},${rand(140, 185) | 0},${rand(110, 150) | 0},${rand(0.35, 0.7)})`; g.lineWidth = wdt;
+        g.beginPath(); for (let x = -20; x <= W + 20; x += 16) g.lineTo(x, y0 + Math.sin(x / W * Math.PI * 2 + ph) * amp); g.stroke();
+        g.strokeStyle = `rgba(40,32,22,${rand(0.18, 0.35)})`; g.lineWidth = 1.6;
+        g.beginPath(); for (let x = -20; x <= W + 20; x += 16) g.lineTo(x, y0 + wdt / 2 + Math.sin(x / W * Math.PI * 2 + ph) * amp); g.stroke();
+      }
+      for (let k = 0; k < 6000; k++) { g.fillStyle = `rgba(70,60,40,${rand(0.04, 0.12)})`; g.fillRect(rand(0, W), rand(0, H), 1, 1); }
+      grime(g, W, H, 30, 0.32);
+      blot(g, fx - 120, H * 0.3, 80, 'rgba(120,80,30,.3)'); blot(g, fx + 160, H * 0.62, 70, 'rgba(120,80,30,.3)');
+      const cx = fx + W * 0.045;
+      blot(g, cx, ey, 60, 'rgba(110,34,14,.5)'); blot(g, cx, ey + 4, 30, 'rgba(96,10,10,.75)');
+      drip(g, cx + 4, ey + 26, 120, 4, 'rgba(96,12,10,.7)');
+      const ex = fx - W * 0.045;
+      ell(ex, ey + 2, W * 0.032, H * 0.036, '#3a2016'); ell(ex, ey + 2, W * 0.023, H * 0.026, '#0e0605');
+      ell(fx, H * 0.69, W * 0.032, H * 0.013, '#160604');
+      blot(g, fx, H * 0.71, 34, 'rgba(90,14,12,.5)'); drip(g, fx - 6, H * 0.7, 100, 4, 'rgba(90,10,10,.8)');
+    } else if (kind === 'porcelain') {
+      // an old doll's face: painted cheeks and lips, empty eyes, a crack, and a piece missing
+      fill('#c9bfb0');
+      const gr = g.createLinearGradient(0, H * 0.2, 0, H); gr.addColorStop(0, 'rgba(255,255,255,.06)'); gr.addColorStop(1, 'rgba(70,60,50,.4)');
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      grime(g, W, H, 10, 0.12);
+      for (const s of [-1, 1]) blot(g, fx + s * W * 0.06, H * 0.6, 44, 'rgba(186,84,86,.36)');
+      g.strokeStyle = 'rgba(70,40,30,.85)'; g.lineWidth = 2.5;
+      for (const s of [-1, 1]) curve(fx + s * W * 0.022, ey - 30, fx + s * W * 0.048, ey - 46, fx + s * W * 0.076, ey - 28);
+      for (const s of [-1, 1]) {
+        const x = fx + s * W * 0.046, y = ey + 4;
+        ell(x, y, W * 0.026, H * 0.031, '#000');
+        g.strokeStyle = 'rgba(40,20,20,.9)'; g.lineWidth = 2;
+        for (let k = 0; k < 7; k++) { const a = Math.PI * (1.1 + k * 0.13); line(g, x + Math.cos(a) * W * 0.026, y + Math.sin(a) * H * 0.031, x + Math.cos(a) * (W * 0.026 + 10), y + Math.sin(a) * (H * 0.031 + 10)); }
+        drip(g, x + rand(-3, 3), y + H * 0.03, rand(40, 90), 2.6, 'rgba(22,14,14,.72)');
+      }
+      const lx = fx, ly = H * 0.68;
+      g.fillStyle = '#962a30'; g.beginPath(); g.moveTo(lx - 30, ly); g.quadraticCurveTo(lx - 14, ly - 13, lx, ly - 5); g.quadraticCurveTo(lx + 14, ly - 13, lx + 30, ly); g.quadraticCurveTo(lx, ly + 17, lx - 30, ly); g.fill();
+      g.strokeStyle = '#3a0a0c'; g.lineWidth = 2; line(g, lx - 26, ly, lx + 26, ly);
+      g.strokeStyle = 'rgba(30,24,20,.9)'; g.lineWidth = 2.2;
+      let x = fx + W * 0.09, y = H * 0.22; g.beginPath(); g.moveTo(x, y); for (let i = 0; i < 14; i++) { x -= rand(4, 16); y += rand(9, 21); g.lineTo(x, y); } g.stroke();
+      const sx = fx + W * 0.072, sy = H * 0.38;
+      g.fillStyle = '#050403'; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + 28, sy + 9); g.lineTo(sx + 31, sy + 42); g.lineTo(sx + 8, sy + 60); g.lineTo(sx - 11, sy + 31); g.closePath(); g.fill();
+      cracks(6, 'rgba(40,30,24,.5)', fx - 120, fx + 120, H * 0.2, H * 0.85);
+      g.fillStyle = '#140e0a'; g.fillRect(W * 0.45, 0, W * 0.55, H); g.fillRect(0, 0, W * 0.05, H);
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(W, 0); g.lineTo(W, H * 0.16);
+      for (let xx = W; xx >= 0; xx -= 16) g.lineTo(xx, H * (0.16 + (Math.abs(xx - fx) < W * 0.12 ? 0.02 + Math.abs(xx - fx) / W * 0.4 : 0.07)) + rand(-4, 6));
+      g.closePath(); g.fill();
     } else {
       fill('#2a2622'); grime(g, W, H, 20, 0.3);
     }
@@ -718,7 +790,7 @@ function build3D() {
     g.fillStyle = '#4a3c2a'; for (let a = 0; a < 256; a += 32) { g.beginPath(); g.arc(a + 16, 14, 4, 0, Math.PI * 2); g.fill(); }
     return c;
   }
-  function hairMesh(surf) {
+  function hairMesh(surf, o = {}) {
     const geos = [];
     const strand = (u, v0, v1, hang, w) => {
       const pts = [];
@@ -730,11 +802,17 @@ function build3D() {
       }
       geos.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, w, 4, false));
     };
-    // a fringe down to the brows; the rest hangs past the jaw
-    for (let i = 0; i < 46; i++) strand(0.25 + rand(-0.09, 0.09), rand(0.02, 0.08), rand(0.36, 0.42), 0, rand(0.0042, 0.0058));
-    for (let i = 0; i < 7; i++) strand(0.25 + rand(-0.05, 0.05), rand(0.03, 0.08), rand(0.5, 0.6), 0, rand(0.0025, 0.0035)); // a few fall across the face
-    for (let i = 0; i < 110; i++) strand(rand(0.36, 1.14) % 1, rand(0.02, 0.12), rand(0.58, 0.66), 0, rand(0.004, 0.006));
-    return new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ color: 0x070606, roughness: 0.42, metalness: 0.1 }));
+    if (o.parted) {
+      // parted down the middle and pulled back behind the ears, dry and thin
+      for (let i = 0; i < 70; i++) { const side = Math.random() < 0.5 ? -1 : 1; strand(0.25 + side * rand(0.1, 0.16), rand(0.02, 0.06), rand(0.34, 0.5), 0, rand(0.0032, 0.0046)); }
+      for (let i = 0; i < 120; i++) strand(rand(0.4, 1.1) % 1, rand(0.02, 0.1), rand(0.56, 0.66), 0, rand(0.0035, 0.0055));
+    } else {
+      // a fringe down to the brows; the rest hangs past the jaw
+      for (let i = 0; i < 46; i++) strand(0.25 + rand(-0.09, 0.09), rand(0.02, 0.08), rand(0.36, 0.42), 0, rand(0.0042, 0.0058));
+      for (let i = 0; i < 7; i++) strand(0.25 + rand(-0.05, 0.05), rand(0.03, 0.08), rand(0.5, 0.6), 0, rand(0.0025, 0.0035)); // a few fall across the face
+      for (let i = 0; i < 110; i++) strand(rand(0.36, 1.14) % 1, rand(0.02, 0.12), rand(0.58, 0.66), 0, rand(0.004, 0.006));
+    }
+    return new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ color: o.color || 0x070606, roughness: 0.42, metalness: 0.1 }));
   }
   function makeCrow() {
     const g = new THREE.Group();
@@ -802,15 +880,19 @@ function build3D() {
 
   // The ones who come to the table. Each look: coat, hands, head shape, how much the painted face sinks in,
   // and where a barrel goes in.
-  const LOOKS = ['grin', 'smiler', 'officer', 'plague', 'gp5'];
+  const LOOKS = ['grin', 'smiler', 'officer', 'plague', 'gp5', 'sack', 'bandage', 'porcelain'];
+  const COATS = { ash: '#1c1a18', oxblood: '#2c0d0f', olive: '#2b2c1d', rust: '#30190f', bone: '#58534a', night: '#0f111a' };
   const STYLE = {
-    grin: { coat: '#141211', hood: '#0f0d0c', bare: true, sc: [0.93, 1.17, 0.99], disp: 0.16, base: 0.76, chin: 0.22, rough: 0.55 },
-    smiler: { coat: '#1b191c', sc: [0.94, 1.2, 1.04], disp: 0.03, base: 0.62, nose: 0.1, chin: 0.18, rough: 0.6 },
-    officer: { coat: '#201f1b', sc: [0.98, 1.12, 1.05], disp: 0.02, base: 0.1, rough: 0.5 },
-    plague: { coat: '#121010', hood: '#131110', sc: [0.95, 1.15, 1.02], disp: 0, rough: 0.7 },
-    gp5: { coat: '#37372a', hood: '#34342a', sc: [1.02, 1.14, 1.08], disp: 0.035, base: 0.5, rough: 0.45 },
-    me: { coat: '#1c1a18', sc: [0.95, 1.2, 1.06], disp: 0, rough: 0.6 }
+    grin: { coat: '#141211', hood: '#0f0d0c', bare: true, sc: [0.93, 1.17, 0.99], disp: 0.16, base: 0.76, chin: 0.22, rough: 0.55, habit: 'smoke' },
+    smiler: { coat: '#1b191c', sc: [0.94, 1.2, 1.04], disp: 0.03, base: 0.62, nose: 0.1, chin: 0.18, rough: 0.6, habit: 'drink' },
+    officer: { coat: '#201f1b', sc: [0.98, 1.12, 1.05], disp: 0.02, base: 0.1, rough: 0.5, habit: 'both' },
+    plague: { coat: '#121010', hood: '#131110', sc: [0.95, 1.15, 1.02], disp: 0, rough: 0.7, habit: 'none' },
+    gp5: { coat: '#37372a', hood: '#34342a', sc: [1.02, 1.14, 1.08], disp: 0.035, base: 0.5, rough: 0.45, habit: 'drink' },
+    sack: { coat: '#30190f', sc: [1.02, 1.17, 1.06], disp: 0.07, base: 0.4, chin: 0.1, rough: 0.97, habit: 'drink' },
+    bandage: { coat: '#58534a', sc: [0.94, 1.17, 1.02], disp: 0.04, base: 0.52, chin: 0.16, nose: 0.05, rough: 0.92, habit: 'smoke' },
+    porcelain: { coat: '#2c0d0f', sc: [0.92, 1.13, 0.98], disp: 0.075, base: 0.66, nose: 0.05, chin: 0.18, rough: 0.38, habit: 'none' }
   };
+  // a face for anyone who did not choose one (old games): the same at every table, one per face
   function pickLook(id) {
     const used = new Set([...figs.values()].map(f => f.look));
     let h = 0;
@@ -818,10 +900,17 @@ function build3D() {
     for (let k = 0; k < LOOKS.length; k++) { const l = LOOKS[(h + k) % LOOKS.length]; if (!used.has(l)) return l; }
     return LOOKS[h % LOOKS.length];
   }
+  // what each one at the table wears and does with the other hand
+  function lookOf(p, f) {
+    const l = p.look || {};
+    const mask = LOOKS.includes(l.mask) ? l.mask : f ? f.look : pickLook(p.id);
+    const habit = ['none', 'smoke', 'drink', 'both'].includes(l.habit) ? l.habit : STYLE[mask].habit;
+    return { mask, coat: COATS[l.coat] ? l.coat : null, habit, key: `${mask}|${l.coat || ''}|${habit}` };
+  }
 
   class Figure {
-    constructor(id, look, isMe) {
-      this.id = id; this.isMe = isMe; this.look = isMe ? 'me' : look;
+    constructor(id, lk, isMe) {
+      this.id = id; this.isMe = isMe; this.look = lk.mask; this.lookKey = lk.key; this.habit = lk.habit;
       const st = STYLE[this.look]; this.st = st;
       this.seed = rand(0, 100);
       this.root = new THREE.Group(); scene.add(this.root);
@@ -830,7 +919,7 @@ function build3D() {
       this.hold = 0; this.holdTarget = 0; this.holdRamp = 0;
       this.breath = rand(0, 6); this.dead = false; this.deadT = 0; this.shut = 0; this.wide = 0; this.snap = v3();
       this.hand = null; this.gunAxis = v3(0, 0, 1); this.alive = true; this.gone = false; this.op = 1;
-      const coat = new THREE.MeshStandardMaterial({ map: fabricTex(st.coat, true), normalMap: clothNormal, normalScale: new THREE.Vector2(1.9, 1.9), roughness: 0.93, side: THREE.DoubleSide });
+      const coat = new THREE.MeshStandardMaterial({ map: fabricTex(lk.coat ? COATS[lk.coat] : st.coat, true), normalMap: clothNormal, normalScale: new THREE.Vector2(1.9, 1.9), roughness: 0.93, side: THREE.DoubleSide });
       this.coat = coat;
       this.handMat = st.bare ? skinMat : gloveMat;
       this.chair = makeChair(); this.root.add(this.chair);
@@ -847,7 +936,9 @@ function build3D() {
       this.soakTex = new THREE.CanvasTexture(this.soakCanvas);
       this.soak = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ color: 0x3a0409, roughness: 0.24, metalness: 0.05, transparent: true, alphaMap: this.soakTex, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
       this.soak.scale.setScalar(1.004); this.soak.visible = false; this.torso.add(this.soak);
-      const neckMat = st.bare ? skinMat : this.look === 'smiler' ? new THREE.MeshStandardMaterial({ color: 0x9c8458, roughness: 0.6 }) : new THREE.MeshStandardMaterial({ color: 0x15110e, roughness: 0.8 });
+      const neckMat = this.look === 'porcelain' ? new THREE.MeshStandardMaterial({ color: 0xcfc6b8, roughness: 0.3 })
+        : this.look === 'bandage' ? new THREE.MeshStandardMaterial({ color: 0x9e937a, roughness: 0.95, normalMap: clothNormal })
+        : st.bare ? skinMat : this.look === 'smiler' ? new THREE.MeshStandardMaterial({ color: 0x9c8458, roughness: 0.6 }) : new THREE.MeshStandardMaterial({ color: 0x15110e, roughness: 0.8 });
       const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.047, 0.11, 16), neckMat);
       neck.position.set(0, 0.55, 0.048); this.torso.add(neck); parts.push(neck);
       this.head = new THREE.Group(); this.head.position.set(0, 0.6, 0.05); this.torso.add(this.head); parts.push(this.head);
@@ -879,7 +970,8 @@ function build3D() {
       this.label.dataset.id = id;
       this.label.innerHTML = '<b></b><span></span><i><em></em></i>';
       labelLayer.appendChild(this.label);
-      if (isMe) for (const p of this.bodyParts) p.visible = false;
+      this.bodyShown = true;
+      this.props = buildProps(this);
     }
 
     buildHead() {
@@ -912,6 +1004,8 @@ function build3D() {
         if (img && face > 0) k += Math.max(-0.2, Math.min(0.03, (lum(u, v) - st.base) * st.disp)) * Math.min(1, face * 2);
         if (st.nose) k += st.nose * Math.exp(-((du / 0.02) ** 2) - (((v - 0.565) / 0.055) ** 2));
         if (look === 'gp5') k += Math.sin(v * 90 + Math.sin(u * 40) * 2) * 0.008;
+        if (look === 'sack') k += Math.sin(u * 37 + v * 9) * 0.014 + Math.sin(u * 13 - v * 23) * 0.012 + Math.max(0, 0.18 - v) * 0.12 * Math.sin(u * 6.28 * 2 + 1);
+        if (look === 'bandage') k += Math.abs(Math.sin(v * 70 + u * 3)) * 0.01;
         p.multiplyScalar(k).multiply(sc);
         if (st.chin && v > 0.68) { const c = Math.min(1, (v - 0.68) / 0.3); p.x *= 1 - st.chin * c; p.z *= 1 - st.chin * 0.3 * c; }
         pos.setXYZ(i, p.x, p.y + 0.05, p.z);
@@ -948,6 +1042,7 @@ function build3D() {
         cig.quaternion.setFromUnitVectors(UP, v3(0.45, -0.4, 1).normalize());
         h.add(cig);
         this.cig = { g: cig, ember, tip: v3(0, 0.054, 0), puff: 0 };
+        cig.visible = this.habit === 'smoke' || this.habit === 'both';
       }
       if (look === 'smiler') {
         const pm = new THREE.MeshStandardMaterial({ color: 0x140a06, roughness: 0.15 });
@@ -1034,6 +1129,45 @@ function build3D() {
         this.hoseStart = vp.clone().addScaledVector(vn, 0.02).add(v3(0, -0.012, 0));
         this.mouth = surf(0.25, 0.8, 0.01);
       }
+      if (look === 'sack') {
+        // somebody is in there: wet eyes in the holes, looking at you
+        const pm = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.2, 1.1) });
+        for (const s of [-1, 1]) {
+          const base = surf(0.25 + s * 0.045, 0.474, -0.008);
+          const p = add(new THREE.Mesh(new THREE.SphereGeometry(0.0022, 8, 6), pm), base);
+          this.pupils.push({ m: p, base });
+        }
+        // the neck of the sack, gathered and tied with rope
+        const ropeMat = new THREE.MeshStandardMaterial({ color: 0x5a4630, roughness: 0.9, normalMap: clothNormal });
+        const rope = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.0075, 8, 32), ropeMat);
+        rope.rotation.x = Math.PI / 2 - 0.15; rope.position.set(0, -0.045, 0.004); rope.castShadow = true; h.add(rope);
+        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), ropeMat); knot.position.set(-0.04, -0.05, 0.03); h.add(knot);
+        for (const d of [-1, 1]) { const end = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.004, 0.09, 6), ropeMat); end.position.set(-0.044 + d * 0.008, -0.095, 0.034); end.rotation.z = d * 0.12; h.add(end); }
+        const skirt = new THREE.Mesh(new THREE.LatheGeometry([[0.05, 0.0], [0.066, -0.022], [0.085, -0.045], [0.098, -0.06]].map(([r, y]) => new THREE.Vector2(r, y)), 28), new THREE.MeshStandardMaterial({ color: 0x3a2c1c, roughness: 0.98, normalMap: clothNormal, normalScale: new THREE.Vector2(2, 2), side: THREE.DoubleSide }));
+        skirt.position.y = -0.04; skirt.castShadow = true; h.add(skirt);
+      }
+      if (look === 'bandage') {
+        // one eye left out of the wrapping: bloodshot, and it follows you
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0135, 20, 14), new THREE.MeshStandardMaterial({ map: tex(eyeCanvas()), roughness: 0.12, envMapIntensity: 1.2 }));
+        eye.position.copy(surf(0.25 - 0.045, 0.474, -0.008));
+        h.add(eye);
+        this.eyeball = eye;
+      }
+      if (look === 'porcelain') {
+        const pm = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 0.85, 0.8) });
+        for (const s of [-1, 1]) {
+          const base = surf(0.25 + s * 0.046, 0.478, -0.014);
+          const p = add(new THREE.Mesh(new THREE.SphereGeometry(0.0022, 8, 6), pm), base);
+          this.pupils.push({ m: p, base });
+        }
+        h.add(hairMesh(surf, { parted: true, color: 0x1c130d }));
+        // a bow of faded ribbon in the hair
+        const ribbon = new THREE.MeshStandardMaterial({ color: 0x2a0508, roughness: 0.7 });
+        const bow = new THREE.Group(); bow.position.copy(surf(0.14, 0.17, 0.004)); h.add(bow);
+        for (const d of [-1, 1]) { const loop = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 8), ribbon); loop.scale.set(1, 0.55, 0.35); loop.position.x = d * 0.02; bow.add(loop); }
+        bow.add(new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), ribbon));
+        bow.quaternion.setFromUnitVectors(v3(0, 0, 1), outward(bow.position));
+      }
       this.temple = v3(-0.098, 0.07, 0.01);
       this.headC = v3(0, 0.055, 0);
     }
@@ -1080,7 +1214,7 @@ function build3D() {
 
     // the cigarette burns, the crow watches, the hose follows the head
     animate(dt, t) {
-      if (this.cig) {
+      if (this.cig && this.cig.g.visible) {
         const c = this.cig;
         c.ember.material.color.setRGB(1.5 + Math.sin(t * 7 + this.seed) * 0.5 + (Math.random() < 0.04 ? 1.2 : 0), 0.38, 0.06);
         c.puff -= dt;
@@ -1118,6 +1252,110 @@ function build3D() {
     headWorld() { return this.head.localToWorld(this.headC.clone()); }
   }
 
+  // an eyeball: the iris faces +x (u 0.5), veins run out from it
+  function eyeCanvas() {
+    const [c, g] = cnv(256, 128);
+    g.fillStyle = '#d9cdb8'; g.fillRect(0, 0, 256, 128);
+    blot(g, 128, 64, 120, 'rgba(160,40,30,.25)');
+    g.lineCap = 'round';
+    for (let i = 0; i < 46; i++) {
+      let a = rand(0, Math.PI * 2), r = rand(20, 26), x = 128 + Math.cos(a) * r, y = 64 + Math.sin(a) * r * 0.9;
+      g.strokeStyle = `rgba(${rand(120, 170) | 0},${rand(10, 30) | 0},${rand(10, 30) | 0},${rand(0.4, 0.9)})`; g.lineWidth = rand(0.6, 1.8);
+      g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 7; k++) { a += rand(-0.4, 0.4); r += rand(6, 14); x = 128 + Math.cos(a) * r; y = 64 + Math.sin(a) * r * 0.9; g.lineTo(x, y); }
+      g.stroke();
+    }
+    const ig = g.createRadialGradient(128, 64, 2, 128, 64, 17);
+    ig.addColorStop(0, '#2d2418'); ig.addColorStop(0.55, '#5d5040'); ig.addColorStop(0.9, '#2a2016'); ig.addColorStop(1, 'rgba(40,30,20,0)');
+    g.fillStyle = ig; g.beginPath(); g.ellipse(128, 64, 17, 16, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#050403'; g.beginPath(); g.ellipse(128, 64, 7, 6.5, 0, 0, Math.PI * 2); g.fill();
+    return c;
+  }
+
+  /* ======================= things on the table: a bottle, a glass, an ashtray, the cigarette ======================= */
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x7f8f8a, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.1, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.4, specularIntensity: 1, side: THREE.DoubleSide, depthWrite: false });
+  const vodkaMat = new THREE.MeshPhysicalMaterial({ color: 0x8e9ca4, roughness: 0.02, transparent: true, opacity: 0.14, envMapIntensity: 1.2, depthWrite: false });
+  function labelCanvas() {
+    const [c, g] = cnv(512, 160);
+    g.fillStyle = '#9c927f'; g.fillRect(0, 0, 512, 160);
+    grime(g, 512, 160, 18, 0.45);
+    g.fillStyle = '#6a0c10'; g.fillRect(0, 0, 512, 22); g.fillRect(0, 138, 512, 22);
+    g.fillStyle = '#1a1410'; g.font = "700 64px 'IBM Plex Mono', monospace"; g.textAlign = 'center';
+    for (const x of [128, 384]) { g.fillText('ВОДКА', x, 100); }
+    g.font = "500 20px 'IBM Plex Mono', monospace"; for (const x of [128, 384]) g.fillText('40 %  0,5 L', x, 128);
+    blot(g, 300, 60, 40, 'rgba(90,60,30,.35)');
+    return c;
+  }
+  function packCanvas() {
+    const [c, g] = cnv(256, 256);
+    g.fillStyle = '#16120f'; g.fillRect(0, 0, 256, 256);
+    grime(g, 256, 256, 8, 0.3);
+    g.fillStyle = '#e8e2d6'; g.fillRect(20, 60, 216, 120);
+    g.fillStyle = '#0a0807'; g.font = "700 44px 'IBM Plex Mono', monospace"; g.textAlign = 'center';
+    g.fillText('SMOKING', 128, 112); g.fillText('KILLS', 128, 160);
+    g.fillStyle = '#8e1016'; g.fillRect(20, 196, 216, 10);
+    return c;
+  }
+  function makeCig() {
+    const g = new THREE.Group();
+    const paper = new THREE.Mesh(new THREE.CylinderGeometry(0.0029, 0.0029, 0.046, 8), new THREE.MeshStandardMaterial({ color: 0xbdb5a6, roughness: 0.9 }));
+    paper.rotation.x = Math.PI / 2; paper.position.z = 0.023; g.add(paper);
+    const filt = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.016, 8), new THREE.MeshStandardMaterial({ color: 0x9a6a3a, roughness: 0.8 }));
+    filt.rotation.x = Math.PI / 2; filt.position.z = -0.008; g.add(filt);
+    const ember = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.0029, 0.004, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 0.5, 0.1) }));
+    ember.rotation.x = Math.PI / 2; ember.position.z = 0.048; g.add(ember);
+    g.userData = { ember, tip: v3(0, 0, 0.05), puff: 0, glow: 0 };
+    return g;
+  }
+  // where the things stand, in the seat's own frame (+z toward the middle of the table, +x to its left)
+  function buildProps(f) {
+    const hab = f.habit, P = { root: f.root, spots: {} };
+    if (hab === 'none') return P;
+    const me = f.isMe;
+    const put = (m, x, z) => { m.position.set(x, TABLE_Y, z); f.root.add(m); P.spots[m.uuid] = v3(x, TABLE_Y, z); return m; };
+    if (hab === 'drink' || hab === 'both') {
+      const prof = [[0.0, 0.0], [0.021, 0.0], [0.024, 0.004], [0.026, 0.062], [0.0238, 0.062], [0.0215, 0.01], [0.0, 0.01]];
+      const glass = new THREE.Group();
+      const gm = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 24), glassMat); gm.renderOrder = 4; glass.add(gm);
+      const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.0228, 0.0212, 1, 20), vodkaMat); liq.renderOrder = 3; glass.add(liq);
+      P.glass = put(glass, me ? 0.34 : 0.24, me ? 0.52 : 0.5); P.glassLiq = liq; P.glassLevel = rand(0, 0.6);
+      const bprof = [[0.0, 0.0], [0.036, 0.0], [0.039, 0.006], [0.039, 0.19], [0.033, 0.22], [0.016, 0.25], [0.0135, 0.27], [0.0135, 0.3], [0.0155, 0.305], [0.0155, 0.312], [0.0, 0.312]];
+      const bottle = new THREE.Group();
+      const bm = new THREE.Mesh(new THREE.LatheGeometry(bprof.map(([r, y]) => new THREE.Vector2(r, y)), 28), glassMat); bm.renderOrder = 4; bottle.add(bm);
+      const bl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 24), vodkaMat); bl.renderOrder = 3; bottle.add(bl);
+      const label = new THREE.Mesh(new THREE.CylinderGeometry(0.0396, 0.0396, 0.085, 28, 1, true), new THREE.MeshStandardMaterial({ map: tex(labelCanvas()), roughness: 0.8 }));
+      label.position.y = 0.1; bottle.add(label);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0158, 0.0158, 0.02, 16), new THREE.MeshStandardMaterial({ color: 0x8a8a86, metalness: 1, roughness: 0.35 }));
+      cap.position.y = 0.3; bottle.add(cap);
+      for (const m of [bm, label, cap]) m.castShadow = true;
+      P.bottle = put(bottle, me ? 0.5 : 0.36, me ? 0.5 : 0.6); P.bottleLiq = bl; P.bottleLevel = rand(0.35, 0.9); P.cap = cap;
+      P.byaw = bottle.rotation.y = rand(0, 6.3);
+    }
+    if (hab === 'smoke' || hab === 'both') {
+      const tray = new THREE.Group();
+      P.trayOnly = f.look === 'grin'; // the grin keeps its cigarette in its teeth
+      const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.046, 0.016, 28), new THREE.MeshStandardMaterial({ color: 0x1a1a1c, metalness: 0.6, roughness: 0.35 }));
+      dish.position.y = 0.008; dish.castShadow = true; tray.add(dish);
+      const ash = new THREE.Mesh(new THREE.CircleGeometry(0.04, 20), new THREE.MeshStandardMaterial({ color: 0x3a3836, roughness: 1 }));
+      ash.rotation.x = -Math.PI / 2; ash.position.y = 0.0165; tray.add(ash);
+      for (let i = 0; i < 5; i++) {
+        const b = makeCig(); b.scale.set(1, 1, rand(0.3, 0.55)); b.userData.ember.visible = false;
+        b.position.set(Math.cos(i * 1.3) * 0.022, 0.019, Math.sin(i * 1.3) * 0.022); b.rotation.y = i * 1.3 + rand(-0.3, 0.3); tray.add(b);
+      }
+      P.tray = put(tray, me ? -0.4 : -0.3, me ? 0.55 : 0.55);
+      const pack = new THREE.Mesh(new RoundedBoxGeometry(0.056, 0.022, 0.088, 2, 0.004), new THREE.MeshStandardMaterial({ map: tex(packCanvas()), roughness: 0.6 }));
+      pack.castShadow = true;
+      P.pack = put(pack, me ? -0.5 : -0.38, me ? 0.46 : 0.47); pack.position.y += 0.011; pack.rotation.y = rand(-0.6, 0.6);
+      // the one being smoked lives between two fingers of the free hand
+      if (!P.trayOnly) {
+        P.cig = makeCig();
+        P.cig.position.set(-0.004, -0.004, 0.052); P.cig.rotation.set(0.15, -0.35, 0);
+        f.arms[1].flat.add(P.cig);
+      }
+    }
+    return P;
+  }
+
   function makeChair() {
     const g = new THREE.Group();
     const m = new THREE.MeshStandardMaterial({ color: 0x1a120c, roughness: 0.75 });
@@ -1152,7 +1390,10 @@ function build3D() {
     const seen = new Set();
     list.forEach((p, i) => {
       let f = figs.get(p.id);
-      if (!f) { f = new Figure(p.id, pickLook(p.id), p.id === ME); f.angle = f.tangle = angles[i]; figs.set(p.id, f); }
+      const lk = lookOf(p, f);
+      let keepAngle = null;
+      if (f && f.lookKey !== lk.key) { keepAngle = f.angle; removeFig(f); figs.delete(p.id); f = null; } // a new face: dress them again
+      if (!f) { f = new Figure(p.id, lk, p.id === ME); f.angle = f.tangle = keepAngle ?? angles[i]; figs.set(p.id, f); }
       f.tangle = angles[i];
       f.p = p;
       f.gone = !!p.gone;
@@ -1204,15 +1445,29 @@ function build3D() {
     f.paper.visible = true;
   }
 
+  // free what a figure put on the graphics card; the shared materials stay
+  function disposeTree(o) {
+    const keep = new Set([gloveMat, skinMat, glassMat, vodkaMat, clothNormal, leatherNormal, hoseGeo]);
+    o.traverse(m => {
+      if (!m.isMesh && !m.isPoints) return;
+      if (m.geometry && !keep.has(m.geometry)) m.geometry.dispose();
+      for (const mat of [].concat(m.material || [])) {
+        if (keep.has(mat)) continue;
+        for (const k of ['map', 'alphaMap', 'bumpMap', 'emissiveMap', 'roughnessMap']) if (mat[k] && !keep.has(mat[k])) mat[k].dispose();
+        mat.dispose();
+      }
+    });
+  }
   function removeFig(f) {
     scene.remove(f.root);
-    for (const m of f.poolParts) scene.remove(m);
-    if (f.hose) for (const m of f.hose) scene.remove(m);
-    if (f.run) scene.remove(f.run, f.floorPool);
-    for (const a of f.arms) scene.remove(a.up, a.fo, a.flat, a.elbowBall);
-    if (f.paper) scene.remove(f.paper);
-    if (f.ash) scene.remove(f.ash);
+    const parts = [f.root, ...f.poolParts, ...(f.hose || []), ...f.arms.flatMap(a => [a.up, a.fo, a.flat, a.elbowBall])];
+    if (f.run) parts.push(f.run, f.floorPool);
+    if (f.paper) parts.push(f.paper);
+    if (f.ash) parts.push(f.ash);
+    for (const m of parts) { scene.remove(m); disposeTree(m); }
     f.label.remove();
+    for (const s of f.says || []) s.el.remove();
+    if (f.act) f.act = null;
     if (gun.holder === f) release();
   }
 
@@ -1676,6 +1931,207 @@ function build3D() {
     gun.dropped = true;
   }
 
+  /* ======================= habits, fear, voices ======================= */
+  let mirrorOn = false;
+  const sm = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+  const lerpV = (a, b, k) => a.clone().lerp(b, sm(k));
+  function handBasis(z, y) {
+    const Z = z.clone().normalize(), Y = y.clone().addScaledVector(Z, -y.dot(Z)).normalize(), Xv = new THREE.Vector3().crossVectors(Y, Z);
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(Xv, Y, Z));
+  }
+  // smooth shaking: the same at 30 or 240 frames a second
+  const tremor = (f, now, amp) => v3(Math.sin(now * 31 + f.seed) + Math.sin(now * 17.3 + f.seed * 2) * 0.6, Math.sin(now * 27 + f.seed * 3) + Math.sin(now * 13.1) * 0.5, Math.sin(now * 35 + f.seed * 5)).multiplyScalar(amp);
+  const camAxes = () => { const q = camera.quaternion; return { R: v3(1, 0, 0).applyQuaternion(q), U: v3(0, 1, 0).applyQuaternion(q), F: v3(0, 0, -1).applyQuaternion(q) }; };
+
+  const LINES = {
+    gasp: ['oh—', 'oh god', 'no. no no no', 'wait—', 'oh no', 'please—'],
+    plead: ['please', 'not me', 'i have a family', 'put it down', 'please. please.', "i don't want to die", 'it was just a file', 'mama', "i'm sorry", "don't", 'look at me. please'],
+    relief: ['oh god. oh god.', '(sobbing)', "i can't. i can't.", 'it clicked', '(shaking)'],
+    self: ['forgive me', 'come on. come on.', 'please be empty', '(praying)', "i'm sorry"]
+  };
+  function say(f, text, cls = '') {
+    if (!f || f.isMe || !labelLayer) return;
+    f.says = f.says || [];
+    while (f.says.length > 1) f.says.shift().el.remove();
+    const el = document.createElement('div');
+    el.className = 'sc3-say' + (cls ? ' ' + cls : '');
+    el.textContent = text;
+    labelLayer.appendChild(el);
+    f.says.push({ el, t: 0 });
+  }
+  const voiceOf = f => ({ f0: f.vpitch || (f.vpitch = 98 + (f.seed % 1) * 70), muffled: ['officer', 'plague', 'gp5', 'sack', 'bandage'].includes(f.look), pan: f.pan || 0 });
+  function voice(f, kind) { if (window.SFX && SFX.voice && !f.isMe) SFX.voice(kind, voiceOf(f)); }
+
+  // someone just looked down the barrel
+  function onTargeted(f) {
+    f.panic = Math.floor(rand(0, 3));
+    f.away = Math.random() < 0.5 ? -1 : 1;
+    f.sobT = rand(1.2, 2.2); f.pleadT = rand(2.4, 4); f.noT = 0.9;
+    f.heave = 1;
+    if (f.act) endAct(f);
+    voice(f, 'gasp');
+    say(f, LINES.gasp[(Math.random() * LINES.gasp.length) | 0]);
+  }
+  function stepFear(f, dt) {
+    if (f.fear < 0.5 || f.dead) return;
+    f.noT = Math.max(0, (f.noT || 0) - dt);
+    f.sobT -= dt; f.pleadT -= dt;
+    if (f.sobT <= 0) { f.sobT = rand(0.9, 2.1); f.heave = 1; if (Math.random() < 0.7) voice(f, 'sob'); }
+    if (f.pleadT <= 0) {
+      f.pleadT = rand(3.2, 5.5); f.noT = Math.random() < 0.5 ? 0.8 : 0;
+      say(f, LINES.plead[(Math.random() * LINES.plead.length) | 0]);
+      voice(f, Math.random() < 0.5 ? 'plead' : 'whimper');
+    }
+  }
+  // the hands go up, or over the face, or one held out against the barrel
+  function fearHands(f, fwd, right, now) {
+    const tr = () => tremor(f, now + rand(0, 0.001), 0.0035 + f.fear * 0.003);
+    if (f.isMe && !mirrorOn) {
+      const { R, U, F } = camAxes();
+      const base = camera.position.clone().addScaledVector(F, 0.44).addScaledVector(U, -0.13 + Math.sin(now * 2.6) * 0.006);
+      const q = handBasis(U.clone().addScaledVector(F, 0.35), F.clone().negate());
+      return { L: base.clone().addScaledVector(R, -0.21).add(tr()), R: base.clone().addScaledVector(R, 0.21).add(tr()), qL: q, qR: q };
+    }
+    if (f.panic === 1) {
+      const q = handBasis(UP.clone().addScaledVector(fwd, 0.2), fwd);
+      return { L: f.head.localToWorld(v3(0.045, 0.04, 0.1)).add(tr()), R: f.head.localToWorld(v3(-0.045, 0.04, 0.1)).add(tr()), qL: q, qR: q };
+    }
+    if (f.panic === 2) {
+      return { L: f.head.localToWorld(v3(0.0, -0.005, 0.105)).add(tr()), qL: handBasis(right.clone().negate().addScaledVector(UP, 0.3), fwd),
+        R: f.root.localToWorld(v3(-0.1, TABLE_Y + 0.34, 0.34)).add(tr()), qR: handBasis(UP.clone().addScaledVector(fwd, 0.5), fwd.clone().negate()) };
+    }
+    const q = handBasis(UP.clone().addScaledVector(fwd, 0.15), fwd.clone().negate());
+    return { L: f.root.localToWorld(v3(0.22, TABLE_Y + 0.36, 0.18)).add(tr()), R: f.root.localToWorld(v3(-0.22, TABLE_Y + 0.36, 0.18)).add(tr()), qL: q, qR: q };
+  }
+
+  // a drink, a pour, a drag on the cigarette: the free hand's little rituals
+  function startAct(f, kind) {
+    const P = f.props;
+    if (!P || f.dead) return false;
+    if (kind === 'drink' && !P.glass) kind = P.cig ? 'smoke' : null;
+    if (kind === 'smoke' && !P.cig) kind = P.glass ? 'drink' : null;
+    if (!kind) return false;
+    if (kind === 'drink' && P.glassLevel < 0.15 && P.bottleLevel > 0.06) kind = 'pour';
+    if (f.act && f.act.kind === kind) return false;
+    if (f.act) endAct(f);
+    f.act = { kind, t: 0, then: kind === 'pour' ? 'drink' : null };
+    return true;
+  }
+  function endAct(f) {
+    const P = f.props, A = f.act;
+    f.act = null;
+    if (!P) return;
+    if (A && A.pourStream) A.pourStream.visible = false;
+    for (const k of ['glass', 'bottle']) if (P[k]) { const sp = P.spots[P[k].uuid]; P[k].position.copy(sp); P[k].quaternion.identity(); if (k === 'bottle') P[k].rotation.y = P.byaw || 0; P.held = null; }
+  }
+  const pickHabit = f => (f.habit === 'both' ? (Math.random() < 0.5 ? 'drink' : 'smoke') : f.habit === 'drink' ? 'drink' : 'smoke');
+  let pourStream = null;
+  // returns where the free hand goes and how it turns, and moves what it holds
+  function actPose(f, dt, now, fwd, right, rest) {
+    const A = f.act, P = f.props;
+    A.t += dt;
+    const t = A.t, fp = f.isMe && !mirrorOn;
+    const cam = fp ? camAxes() : null;
+    const mouth = fp ? camera.position.clone().addScaledVector(cam.U, -0.075).addScaledVector(cam.F, 0.04) : f.head.localToWorld(f.mouth.clone());
+    const face = fp ? cam.F.clone() : v3(0, 0, 1).applyQuaternion(f.head.getWorldQuaternion(new THREE.Quaternion())); // the way the face points
+    const side = fp ? cam.R.clone().negate() : right.clone().negate();
+    const world = m => f.root.localToWorld(P.spots[m.uuid].clone());
+    const grip = handBasis(fwd.clone().addScaledVector(side, -0.25), side); // fingers forward, palm in, thumb up
+    const Zg = v3(0, 0, 1).applyQuaternion(grip), Yg = v3(0, 1, 0).applyQuaternion(grip);
+    const off = Zg.clone().multiplyScalar(0.034).addScaledVector(Yg, -0.03); // from the palm to the middle of what it holds
+    let pos = rest.clone(), q = grip, curl = 0.15, end = 4;
+    if (A.kind === 'drink' || A.kind === 'pour') {
+      const isPour = A.kind === 'pour', obj = isPour ? P.bottle : P.glass, spot = world(obj);
+      const up = isPour ? 0.15 : 0.035;
+      const atObj = spot.clone().add(v3(0, up, 0)).sub(off);
+      if (isPour) {
+        const gs = world(P.glass), over = gs.clone().add(v3(0, 0.2, 0)).addScaledVector(side, 0.05).sub(off);
+        end = 3.5;
+        if (t < 0.7) { pos = lerpV(rest, atObj, t / 0.7); curl = 0.2 + t; }
+        else if (t < 1.3) { pos = lerpV(atObj, over, (t - 0.7) / 0.6); curl = 0.85; }
+        else if (t < 2.4) { pos = over; curl = 0.85; }
+        else if (t < 3.0) { pos = lerpV(over, atObj, (t - 2.4) / 0.6); curl = 0.85; }
+        else { pos = lerpV(atObj, rest, (t - 3.0) / 0.5); curl = 0.85 - (t - 3) * 1.4; }
+        const held = t >= 0.7 && t < 3.0;
+        const tilt = t < 1.3 ? 0 : t < 1.6 ? sm((t - 1.3) / 0.3) * 1.9 : t < 2.2 ? 1.9 : t < 2.4 ? (1 - sm((t - 2.2) / 0.2)) * 1.9 : 0;
+        if (held) {
+          if (!A.grabbed) { A.grabbed = true; if (window.SFX && SFX.clink) SFX.clink(0.25); }
+          A.hold = { m: P.bottle, tilt, axis: side.clone().cross(UP).normalize(), down: -0.15 };
+          if (tilt > 1.6) {
+            if (!A.poured) { A.poured = true; if (window.SFX && SFX.pour) SFX.pour(0.8); }
+            P.glassLevel = Math.min(0.85, P.glassLevel + dt * 0.9); P.bottleLevel = Math.max(0, P.bottleLevel - dt * 0.12);
+            const neck = P.bottle.localToWorld(v3(0, 0.3, 0)), into = world(P.glass).add(v3(0, 0.04, 0));
+            if (!pourStream) { pourStream = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0016, 1, 6), vodkaMat); scene.add(pourStream); }
+            placeLimb(pourStream, neck, into); pourStream.scale.set(1, neck.distanceTo(into), 1); pourStream.visible = true; A.pourStream = pourStream;
+          } else if (A.pourStream) A.pourStream.visible = false;
+        } else { A.hold = null; if (A.grabbed && !A.down) { A.down = true; endAct(f); f.act = A; if (window.SFX && SFX.glassDown) SFX.glassDown(0.5); } }
+      } else {
+        const lip = mouth.clone().addScaledVector(face, fp ? 0.07 : 0.045).add(v3(0, -0.035, 0)).sub(off);
+        end = 3.7;
+        if (t < 0.7) { pos = lerpV(rest, atObj, t / 0.7); curl = 0.2 + t; }
+        else if (t < 1.5) { pos = lerpV(atObj, lip, (t - 0.7) / 0.8); curl = 0.8; }
+        else if (t < 2.6) { pos = lip; curl = 0.8; }
+        else if (t < 3.2) { pos = lerpV(lip, atObj, (t - 2.6) / 0.6); curl = 0.8; }
+        else { pos = lerpV(atObj, rest, (t - 3.2) / 0.5); curl = 0.8 - (t - 3.2) * 1.4; }
+        A.tilt = t < 1.4 ? 0 : t < 1.9 ? sm((t - 1.4) / 0.5) : t < 2.4 ? 1 : t < 2.8 ? 1 - sm((t - 2.4) / 0.4) : 0;
+        const held = t >= 0.7 && t < 3.2;
+        if (held) {
+          if (!A.grabbed) { A.grabbed = true; if (window.SFX && SFX.clink) SFX.clink(0.2); }
+          A.hold = { m: P.glass, tilt: A.tilt * 1.5, axis: side.clone().cross(UP).normalize().negate(), down: -0.03 };
+          if (A.tilt > 0.9 && !A.gulped) { A.gulped = true; P.glassLevel = 0; if (window.SFX && SFX.gulp) SFX.gulp(fp ? 0.7 : 0.35); }
+        } else { A.hold = null; if (A.grabbed && !A.down) { A.down = true; endAct(f); f.act = A; if (window.SFX && SFX.glassDown) SFX.glassDown(fp ? 0.8 : 0.45); } }
+      }
+    } else if (A.kind === 'smoke') {
+      const lip = mouth.clone().addScaledVector(face, fp ? 0.075 : 0.1).add(v3(0, -0.01, 0));
+      const toMouth = mouth.clone().sub(lip).normalize();
+      const qm = handBasis(toMouth, UP);
+      end = 4.8;
+      if (t < 0.9) { pos = lerpV(rest, lip, t / 0.9); q = qm; }
+      else if (t < 2.2) { pos = lip; q = qm; P.cig.userData.glow = 1; if (!A.drag) { A.drag = true; if (window.SFX && SFX.drag) SFX.drag(fp ? 0.6 : 0.25); } }
+      else if (t < 3.0) { pos = lerpV(lip, rest, (t - 2.2) / 0.8); q = qm; }
+      else q = null;
+      if (t > 2.6 && t < 4.4 && !reduced) {
+        A.puffT = (A.puffT || 0) - dt;
+        if (A.puffT <= 0) {
+          A.puffT = 0.035;
+          if (!A.exhaled) { A.exhaled = true; if (window.SFX && SFX.exhale) SFX.exhale(fp ? 0.5 : 0.2); }
+          const k = (t - 2.6) / 1.8, out = face.clone().add(v3(0, fp ? -0.15 : 0.1, 0)).normalize();
+          const at = fp ? camera.position.clone().addScaledVector(cam.F, 0.12).addScaledVector(cam.U, -0.06) : mouth;
+          smoke.add({ x: at.x, y: at.y, z: at.z, vx: out.x * rand(0.12, 0.3) * (1 - k) + rand(-0.02, 0.02), vy: out.y * 0.2 + rand(0.0, 0.04), vz: out.z * rand(0.12, 0.3) * (1 - k) + rand(-0.02, 0.02),
+            t: 0, life: rand(2, 3.4), drag: 0.9, rise: 0.03, color: () => [0.5, 0.5, 0.52], alpha: kk => 0.16 * Math.min(1, kk * 5) * (1 - kk), size: kk => 0.02 + kk * 0.14 });
+        }
+      }
+      curl = 0.3;
+    }
+    if (A.t >= end) { endAct(f); if (A.then) startAct(f, A.then); }
+    return { pos, q, curl, tilt: A.tilt || 0 };
+  }
+
+  // the liquid levels, the ember, the thread of smoke
+  function stepProps(f, dt, now) {
+    const P = f.props;
+    if (!P) return;
+    if (P.glassLiq) {
+      const h = 0.05 * P.glassLevel;
+      P.glassLiq.visible = P.glassLevel > 0.02; P.glassLiq.scale.y = Math.max(1e-4, h); P.glassLiq.position.y = 0.011 + h / 2;
+      const hb = 0.18 * P.bottleLevel;
+      P.bottleLiq.visible = P.bottleLevel > 0.01; P.bottleLiq.scale.y = Math.max(1e-4, hb); P.bottleLiq.position.y = 0.007 + hb / 2;
+    }
+    if (P.cig) {
+      const c = P.cig.userData;
+      P.cig.visible = f.op > 0.3;
+      c.glow = Math.max(0, c.glow - dt * 1.2);
+      c.ember.material.color.setRGB(1.1 + c.glow * 2.8 + Math.sin(now * 5 + f.seed) * 0.2, 0.28 + c.glow * 0.5, 0.05);
+      c.puff -= dt;
+      if (c.puff <= 0 && !reduced && f.op > 0.3) {
+        c.puff = f.dead ? 0.45 : 0.2;
+        const p = P.cig.localToWorld(c.tip.clone());
+        smoke.add({ x: p.x, y: p.y, z: p.z, vx: rand(-0.006, 0.006), vy: rand(0.03, 0.06), vz: rand(-0.006, 0.006), t: 0, life: rand(2.4, 3.8), drag: 0.25, rise: 0.012,
+          color: () => [0.5, 0.5, 0.53], alpha: k => 0.12 * Math.min(1, k * 6) * (1 - k), size: k => 0.004 + k * 0.06 });
+      }
+    }
+  }
+
   function frame(dt) {
     if (!S) return;
     const now = performance.now() / 1000;
@@ -1700,6 +2156,14 @@ function build3D() {
       f.root.position.set(Math.cos(f.angle) * SEAT_R, 0, Math.sin(f.angle) * SEAT_R);
       f.root.lookAt(0, 0, 0);
       const isHolder = f === hf, targeted = live && aimF === f && hf && hf !== f;
+      const fearOn = !!targeted && !f.dead;
+      if (fearOn && !f.wasTargeted) onTargeted(f);
+      if (!fearOn && f.wasTargeted && !f.dead && phase === 'aftermath') { f.relief = 2.4; if (Math.random() < 0.8) { voice(f, 'relief'); say(f, LINES.relief[(Math.random() * LINES.relief.length) | 0], 'soft'); } }
+      f.wasTargeted = fearOn;
+      f.fear = ease(f.fear || 0, fearOn ? 1 : 0, fearOn ? 6 : 1.4, dt);
+      f.relief = Math.max(0, (f.relief || 0) - dt);
+      f.heave = Math.max(0, (f.heave || 0) - dt * 3.2);
+      stepFear(f, dt);
       if (f.holdRamp) f.hold = ease(f.hold, f.holdTarget, f.holdTarget > f.hold ? 1000 / f.holdRamp * 1.6 : 12, dt);
       f.breath += dt * Math.PI * 2 * (0.22 + danger * 0.5 + (isHolder ? 0.25 : 0));
       const br = Math.sin(f.breath);
@@ -1707,7 +2171,9 @@ function build3D() {
       let tLean = 0.24 + br * 0.014, tHeadP = 0.4, tYaw = 0, tHeadY = 0;
       const meCam = ME && figs.get(ME) && !f.isMe ? camera.position.clone() : null;
       let lookAt;
-      if (isHolder) lookAt = aimF && aimF !== f ? aimF.headWorld() : meCam;
+      if (f.isMe && mirrorOn) lookAt = camera.position.clone();
+      else if (targeted) lookAt = hf.isMe ? (meCam || camera.position.clone()) : hf.headWorld();
+      else if (isHolder) lookAt = aimF && aimF !== f ? aimF.headWorld() : meCam;
       else if (hf && aimF && aimF !== hf && live) lookAt = aimF.isMe ? meCam : aimF.headWorld();
       else if (hf && !hf.isMe) lookAt = meCam ? meCam.lerp(hf.headWorld(), 0.55) : hf.headWorld();
       else lookAt = meCam || (hf ? hf.headWorld() : gun.g.position);
@@ -1725,6 +2191,15 @@ function build3D() {
       else if (isHolder && (!aimF || aimF === f) && phase !== 'aftermath') { tHeadP = 0.02 + f.hold * 0.05; tLean = 0.26; }
       else if (isHolder) { tHeadP = 0.05; tLean = 0.1; }
       else if (targeted) { tHeadP = 0.0; tLean = 0.05; }
+      if (!f.dead && f.fear > 0.01) {
+        // they pull away from the barrel, turn the face, shake the head
+        tLean += (-0.13 - tLean) * f.fear;
+        tHeadY += f.away * 0.55 * f.fear + (f.noT > 0 ? Math.sin(now * 11) * 0.3 * f.fear : 0);
+        tHeadP += ((f.panic === 1 ? 0.5 : f.panic === 2 ? 0.2 : -0.1) - tHeadP) * f.fear;
+      }
+      if (!f.dead && f.relief > 0) { const k = Math.min(1, f.relief); tHeadP += 0.4 * k; tLean += 0.16 * k; }
+      if (f.act && f.act.tilt) tHeadP -= f.act.tilt * 0.6; // the head goes back with the glass
+      if (f.isMe && mirrorOn && !f.dead) { tHeadP = 0.1 + Math.sin(now * 0.3) * 0.03; tLean = 0.14 + br * 0.01; } // you look back at yourself
       f.lean = ease(f.lean, tLean, f.dead ? 3.2 : 4, dt);
       f.yaw = ease(f.yaw, tYaw, 3, dt);
       f.headP = ease(f.headP, tHeadP, 4, dt);
@@ -1753,10 +2228,11 @@ function build3D() {
       if (f.dead && f.maskDrips) stepMaskDrips(f, dt);
       if (f.dead) stepSoak(f, dt);
       stepPool(f, dt);
-      const shakeAmt = reduced ? 0 : (isHolder ? f.hold * 0.006 + (phase === 'suspense' ? 0.004 : 0) : 0) + (targeted ? 0.006 : 0) + (f.haunted > 0 ? 0.01 : 0);
+      const shakeAmt = reduced ? 0 : (isHolder ? f.hold * 0.006 + (phase === 'suspense' ? 0.004 : 0) : 0) + f.fear * 0.009 + (f.haunted > 0 ? 0.01 : 0);
       f.haunted = Math.max(0, (f.haunted || 0) - dt);
       f.torso.rotation.set(f.lean + f.snap.y * 0.3, f.yaw, f.dead ? 0.22 : Math.sin(f.breath * 0.5) * 0.01);
-      f.torso.position.set(rand(-shakeAmt, shakeAmt), 0.5 + br * 0.003, -0.05 + rand(-shakeAmt, shakeAmt));
+      const tq = tremor(f, now, shakeAmt);
+      f.torso.position.set(tq.x, 0.5 + br * 0.003 + f.heave * 0.012, -0.05 + tq.z);
       const localSnap = f.root.worldToLocal(f.root.position.clone().add(f.snap)).sub(f.root.worldToLocal(f.root.position.clone()));
       f.head.rotation.set(f.headP + localSnap.z * 1.2, f.headY - localSnap.x * 1.2, f.dead ? 0.3 : 0.08);
       f.root.updateMatrixWorld(true);
@@ -1776,9 +2252,10 @@ function build3D() {
       if (f.eyeball) { if (lookAt) f.eyeball.lookAt(lookAt); f.eyeball.rotateY(-Math.PI / 2); f.eyeball.visible = !clench || f.dead; }
 
       // the arms. The shoulders rise with every breath, and higher with fear.
-      const breathUp = br * 0.004 + (targeted ? 0.014 : 0);
+      const breathUp = br * 0.004 + f.fear * 0.016 + f.heave * 0.02;
       const shoulderR = f.worldOf(v3(-0.165, 0.425 + breathUp, 0.03)), shoulderL = f.worldOf(v3(0.165, 0.425 + breathUp, 0.03));
       const fwd = v3(0, 0, 1).applyQuaternion(f.root.quaternion), right = v3(-1, 0, 0).applyQuaternion(f.root.quaternion);
+      const fp = f.isMe && !mirrorOn; // seen from inside: your arms come up from below the camera
       const onTable = (side) => f.root.localToWorld(v3(side * (f.isMe ? 0.2 : 0.15), TABLE_Y + 0.02, f.isMe ? 0.56 : 0.42));
       const armR = f.arms[0], armL = f.arms[1];
       let handR = onTable(-1), gunAxis = fwd.clone(), gunUp = UP.clone();
@@ -1790,10 +2267,9 @@ function build3D() {
       else if (selfAim) {
         // the barrel goes in the mouth, pointing up and back into the head
         let mouth, into;
-        if (f.isMe) {
-          const cam = camera;
-          const R = v3(1, 0, 0).applyQuaternion(cam.quaternion), U = v3(0, 1, 0).applyQuaternion(cam.quaternion), F = v3(0, 0, -1).applyQuaternion(cam.quaternion);
-          mouth = cam.position.clone().addScaledVector(U, -0.08).addScaledVector(F, 0.03);
+        if (fp) {
+          const { R, U, F } = camAxes();
+          mouth = camera.position.clone().addScaledVector(U, -0.08).addScaledVector(F, 0.03);
           into = F.clone().multiplyScalar(-0.8).addScaledVector(U, 0.55).addScaledVector(R, 0.04).normalize();
         } else {
           mouth = f.head.localToWorld(f.mouth.clone());
@@ -1804,10 +2280,9 @@ function build3D() {
         handR = mouth.clone().addScaledVector(into, -0.21).addScaledVector(gunUp, -0.066);
       } else if (isHolder) {
         const th = aimF.headWorld();
-        if (f.isMe) {
-          const cam = camera;
-          const R = v3(1, 0, 0).applyQuaternion(cam.quaternion), U = v3(0, 1, 0).applyQuaternion(cam.quaternion), F = v3(0, 0, -1).applyQuaternion(cam.quaternion);
-          handR = cam.position.clone().addScaledVector(F, 0.48).addScaledVector(R, 0.15).addScaledVector(U, -0.11);
+        if (fp) {
+          const { R, U, F } = camAxes();
+          handR = camera.position.clone().addScaledVector(F, 0.48).addScaledVector(R, 0.15).addScaledVector(U, -0.11);
           gunAxis = th.clone().sub(handR.clone().addScaledVector(U, 0.066)).normalize(); gunUp = U.clone();
         } else {
           const d = th.clone().sub(shoulderR), dist = d.length();
@@ -1816,18 +2291,21 @@ function build3D() {
           handR = shoulderR.clone().addScaledVector(d, Math.min(L1 + L2 - 0.07, Math.max(0.22, dist - 0.56)));
         }
       }
-      if (holding && f.hold > 0 && !reduced) handR.add(v3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(f.hold * 0.004));
+      if (holding && f.hold > 0 && !reduced) handR.add(tremor(f, now, f.hold * 0.004));
+      // in the sights: the hands go up
+      const fh = f.fear > 0.04 && !f.dead && !isHolder ? fearHands(f, fwd, right, now) : null;
+      if (fh) handR = fh.R;
       if (!armR.init) { armR.hand.copy(handR); armR.init = true; }
-      const kHand = isHolder && !holding ? 7 : 6.5;
+      const kHand = isHolder && !holding ? 7 : fh ? 9 : 6.5;
       easeV(armR.hand, handR, kHand, dt);
       f.gunAxis.lerp(gunAxis, 1 - Math.exp(-9 * dt)).normalize();
       f.gunUp = (f.gunUp || UP.clone()).lerp(gunUp, 1 - Math.exp(-9 * dt)).normalize();
       const poleR = UP.clone().multiplyScalar(-1).addScaledVector(right, 0.7).addScaledVector(fwd, -0.4);
-      const sR = f.isMe ? camera.position.clone().add(v3(0, -0.3, 0)).addScaledVector(right, 0.24).addScaledVector(fwd, -0.1) : shoulderR;
+      const sR = fp ? camera.position.clone().add(v3(0, -0.3, 0)).addScaledVector(right, 0.24).addScaledVector(fwd, -0.1) : shoulderR;
       const ikR = ik(sR, armR.hand, L1, L2, poleR);
       placeLimb(armR.up, sR, ikR.E); placeLimb(armR.fo, ikR.E, ikR.E.clone().lerp(ikR.H, 0.88)); armR.elbowBall.position.copy(ikR.E);
-      if (f.isMe && holding && !selfAim) {
-        const cq = camera.quaternion, cR = v3(1, 0, 0).applyQuaternion(cq), cU = v3(0, 1, 0).applyQuaternion(cq);
+      if (fp && holding && !selfAim) {
+        const { R: cR, U: cU } = camAxes();
         const from = ikR.H.clone().addScaledVector(f.gunAxis, -0.3).addScaledVector(cU, -0.34).addScaledVector(cR, 0.13);
         placeLimb(armR.fo, from, from.clone().lerp(ikR.H, 0.9));
       }
@@ -1835,30 +2313,60 @@ function build3D() {
       armR.flat.position.copy(ikR.H);
       armR.flat.quaternion.copy(basisQuat(ikR.H.clone().sub(ikR.E).setY(0).lengthSq() > 1e-6 ? ikR.H.clone().sub(ikR.E).setY(0) : fwd, UP));
       armR.flat.rotateY(Math.PI / 2);
+      armR.qk = ease(armR.qk || 0, fh ? 1 : 0, 8, dt);
+      if (fh) armR.lastQ = fh.qR;
+      if (armR.qk > 0.001 && armR.lastQ) armR.flat.quaternion.slerp(armR.lastQ, Math.min(1, armR.qk));
       armR.H = ikR.H;
       // grabbing the gun when the hand reaches it
       if (isHolder && !holding && !f.dead && ikR.H.distanceTo(gun.g.position) < 0.07 && gun.g.position.distanceTo(gun.target) < 0.03) {
         gun.holder = f;
         if (window.SFX && SFX.clack) SFX.clack();
       }
-      // the other hand rests, or covers the face in the sights
-      const handL = f.dead ? f.root.localToWorld(v3(0.3, TABLE_Y + 0.02, 0.52)) : targeted && !f.isMe ? f.head.localToWorld(v3(0.06, 0.02, 0.2))
-        : selfAim ? f.root.localToWorld(v3(f.isMe ? 0.22 : 0.17, TABLE_Y + 0.03, f.isMe ? 0.5 : 0.37)) : onTable(1);
+      // the other hand: it rests, keeps its habits (a drink, a smoke), or goes up in the sights
+      const freeHand = !f.dead && !fh && !(isHolder && (phase !== 'turn' || f.hold > 0.05)) && f.op > 0.5;
+      if (f.act && !freeHand) endAct(f);
+      if (!f.isMe && freeHand && f.habit !== 'none' && f.props) {
+        f.nextAct = (f.nextAct === undefined ? rand(2, 9) : f.nextAct) - dt * (1 + danger * 1.5);
+        if (!f.act && f.nextAct <= 0) { f.nextAct = rand(8, 18); startAct(f, pickHabit(f)); }
+      }
+      const smoker = !!(f.props && f.props.cig) && !f.dead;
+      const restL = f.dead ? f.root.localToWorld(v3(0.3, TABLE_Y + 0.02, 0.52))
+        : selfAim ? f.root.localToWorld(v3(f.isMe ? 0.22 : 0.17, TABLE_Y + 0.03, f.isMe ? 0.5 : 0.37))
+        : smoker && !fp ? f.root.localToWorld(v3(0.17, TABLE_Y + 0.1, 0.4)) : onTable(1);
+      const ap = f.act && freeHand ? actPose(f, dt, now, fwd, right, restL) : null;
+      const handL = fh ? fh.L : ap ? ap.pos : restL;
       if (!armL.init) { armL.hand.copy(handL); armL.init = true; }
-      easeV(armL.hand, handL, 5, dt);
-      const sL = f.isMe ? camera.position.clone().add(v3(0, -0.3, 0)).addScaledVector(right, -0.24).addScaledVector(fwd, -0.1) : shoulderL;
+      easeV(armL.hand, handL, ap ? 14 : fh ? 9 : 5, dt);
+      const sL = fp ? camera.position.clone().add(v3(0, -0.3, 0)).addScaledVector(right, -0.24).addScaledVector(fwd, -0.1) : shoulderL;
       const ikL = ik(sL, armL.hand, L1, L2, UP.clone().multiplyScalar(-1).addScaledVector(right, -0.7).addScaledVector(fwd, -0.4));
       placeLimb(armL.up, sL, ikL.E); placeLimb(armL.fo, ikL.E, ikL.E.clone().lerp(ikL.H, 0.88)); armL.elbowBall.position.copy(ikL.E);
       armL.flat.position.copy(ikL.H);
       armL.flat.quaternion.copy(basisQuat(ikL.H.clone().sub(ikL.E).setY(0).lengthSq() > 1e-6 ? ikL.H.clone().sub(ikL.E).setY(0) : fwd, UP));
       armL.flat.rotateY(Math.PI / 2);
-      for (const a of f.arms) { a.up.visible = a.elbowBall.visible = f.op > 0.3 && !f.isMe; a.fo.visible = f.op > 0.3; }
+      const qL = fh ? fh.qL : ap && ap.q ? ap.q : smoker && !selfAim && !fp ? handBasis(UP.clone().multiplyScalar(0.75).addScaledVector(fwd, 0.6), fwd.clone().multiplyScalar(-0.7).addScaledVector(UP, 0.7)) : null;
+      armL.qk = ease(armL.qk || 0, qL ? 1 : 0, ap ? 12 : 8, dt);
+      if (qL) armL.lastQ = qL;
+      if (armL.qk > 0.001 && armL.lastQ) armL.flat.quaternion.slerp(armL.lastQ, Math.min(1, armL.qk));
+      // what the free hand holds follows the hand, not where the hand was meant to be
+      if (f.act && f.act.hold) {
+        // it turns about the grip, not about its own base
+        const Hh = f.act.hold, q0 = armL.flat.quaternion;
+        const gripAt = ikL.H.clone().addScaledVector(v3(0, 0, 1).applyQuaternion(q0), 0.034).addScaledVector(v3(0, 1, 0).applyQuaternion(q0), -0.03);
+        const qw = new THREE.Quaternion().setFromAxisAngle(Hh.axis.clone().normalize(), Hh.tilt);
+        const at = gripAt.add(v3(0, Hh.down, 0).applyQuaternion(qw));
+        Hh.m.position.copy(f.root.worldToLocal(at));
+        Hh.m.quaternion.copy(f.root.quaternion.clone().invert().multiply(qw));
+      }
+      const showBody = !f.isMe || mirrorOn;
+      if (f.bodyShown !== showBody) { for (const p of f.bodyParts) p.visible = showBody; f.bodyShown = showBody; }
+      for (const a of f.arms) { a.up.visible = a.elbowBall.visible = f.op > 0.3 && !fp; a.fo.visible = f.op > 0.3; }
       // fingers drum on the table as the odds get worse; the free hand makes a fist while the barrel is in the mouth
       const drum = f.dead ? 0 : Math.min(1, danger * 1.3) * (0.6 + 0.4 * Math.sin(now * 0.7 + f.seed));
-      armR.curl = ease(armR.curl, f.dead ? 0.4 : 0, 6, dt);
-      poseFingers(armR.flat, armR.curl, isHolder ? 0 : drum, now, f.seed);
-      armL.curl = ease(armL.curl, selfAim || (isHolder && phase === 'suspense') ? 1 : f.dead ? 0.4 : 0, 6, dt);
-      poseFingers(armL.flat, armL.curl, isHolder || targeted ? 0 : drum, now, f.seed + 1.3);
+      armR.curl = ease(armR.curl, f.dead ? 0.4 : fh ? 0.05 : 0, 6, dt);
+      poseFingers(armR.flat, armR.curl, isHolder || fh ? 0 : drum, now, f.seed);
+      armL.curl = ease(armL.curl, ap ? ap.curl : fh ? 0.05 : selfAim || (isHolder && phase === 'suspense') ? 1 : f.dead ? 0.4 : smoker ? 0.35 : 0, ap ? 12 : 6, dt);
+      poseFingers(armL.flat, armL.curl, isHolder || fh || ap || smoker ? 0 : drum, now, f.seed + 1.3);
+      stepProps(f, dt, now);
 
       // the sheet in front, the pool under the head
       if (f.paper) {
@@ -1909,12 +2417,21 @@ function build3D() {
   }
 
   let dbgCam = null; // tests only: look at one thing up close
+  let mirrorLight = null;
   function updateCamera(dt) {
     if (dbgCam) { camera.position.copy(dbgCam.pos); camera.lookAt(dbgCam.look); camera.fov = dbgCam.fov || 30; camera.updateProjectionMatrix(); return; }
     const meF = ME && figs.get(ME);
     const hf = holderId() ? figs.get(holderId()) : null;
     let pos, look;
-    if (meF) {
+    if (!mirrorLight) { mirrorLight = new THREE.PointLight(0xffe2c0, 0, 2.2, 1.6); scene.add(mirrorLight); }
+    mirrorLight.intensity = ease(mirrorLight.intensity, meF && mirrorOn ? 1.6 : 0, 4, dt);
+    if (meF && mirrorOn) {
+      // the mirror: you, from the middle of the table
+      const head = meF.headWorld(), out = v3(Math.cos(meF.angle), 0, Math.sin(meF.angle));
+      pos = head.clone().addScaledVector(out, -0.95).add(v3(0, -0.02, 0));
+      look = head.clone().add(v3(0, -0.13, 0));
+      mirrorLight.position.copy(head).addScaledVector(out, -0.55).add(v3(0.25, 0.1, 0));
+    } else if (meF) {
       const head = meF.headWorld();
       pos = head.clone();
       const out = v3(Math.cos(meF.angle), 0, Math.sin(meF.angle));
@@ -1936,6 +2453,9 @@ function build3D() {
     camState.yaw = ease(camState.yaw, camState.mx * 0.08, 4, dt);
     camState.pitch = ease(camState.pitch, camState.my * 0.05, 4, dt);
     camera.rotateY(-camState.yaw); camera.rotateX(-camState.pitch);
+    // a drink: the head goes back
+    camState.tilt = ease(camState.tilt || 0, meF && meF.act && !mirrorOn ? (meF.act.tilt || 0) : 0, 7, dt);
+    if (camState.tilt > 0.001) camera.rotateX(camState.tilt * 0.3);
     // breathing, fear, the shot
     const t = performance.now() / 1000;
     const targeted = S && meF && S.aimId === ME && S.turnId !== ME && (S.phase === 'turn' || S.phase === 'suspense');
@@ -1954,7 +2474,7 @@ function build3D() {
       camera.position.addScaledVector(v3(-Math.cos(meF.angle), 0, -Math.sin(meF.angle)), e * 0.28);
       camera.rotateZ(e * 1.25); camera.rotateX(-e * 0.5);
     }
-    const fovT = 55 - (meF ? meF.hold * 6 : 0) - (targeted ? 4 : 0);
+    const fovT = mirrorOn && meF ? 40 : 55 - (meF ? meF.hold * 6 : 0) - (targeted ? 4 : 0);
     camera.fov = ease(camera.fov, fovT, 5, dt);
     camera.updateProjectionMatrix();
   }
@@ -1977,12 +2497,25 @@ function build3D() {
       syncPaper(f);
     }
   }
-  function placeLabels() {
+  function placeLabels(dt = 0) {
     const w = host.clientWidth, h = host.clientHeight;
     for (const f of figs.values()) {
+      // what they say floats beside the head and fades
+      if (f.says && f.says.length) {
+        const hp = f.headWorld().add(v3(0, 0.12, 0)).project(camera);
+        f.says.forEach((s, i) => {
+          s.t += dt;
+          if (s.t > 3.2) { s.el.remove(); s.dead = true; return; }
+          s.el.style.display = hp.z < 1 && hp.z > -1 ? '' : 'none';
+          s.el.style.opacity = String(Math.min(1, s.t * 5) * Math.min(1, (3.2 - s.t) * 1.6));
+          s.el.style.transform = `translate(${((hp.x + 1) / 2 * w).toFixed(1)}px, ${((1 - hp.y) / 2 * h - (f.says.length - 1 - i) * 22).toFixed(1)}px) translate(-50%, -100%)`;
+        });
+        f.says = f.says.filter(s => !s.dead);
+      }
       if (f.isMe) { f.label.style.display = 'none'; continue; }
       const p = f.headWorld().add(v3(0, 0.27, 0)).project(camera);
       const vis = p.z < 1 && p.z > -1;
+      f.pan = Math.max(-1, Math.min(1, p.x * (p.z < 1 ? 1 : -1)));
       f.label.style.display = vis ? '' : 'none';
       f.label.style.transform = `translate(${((p.x + 1) / 2 * w).toFixed(1)}px, ${((1 - p.y) / 2 * h).toFixed(1)}px) translate(-50%, -100%)`;
       const em = f.label.querySelector('em');
@@ -2068,7 +2601,7 @@ function build3D() {
     fxPass.uniforms.uVig.value = 0.25 + danger * 0.35 + (meF ? meF.hold * 0.4 : 0);
     bloom.strength = 0.28 + gun.flashT * 1.4;
     composer.render();
-    placeLabels();
+    placeLabels(dt);
   }
 
   function resize() {
@@ -2162,6 +2695,11 @@ function build3D() {
 
   return {
     mount, sync, renderPlates, holdAnim, holdProgress, pull, click, bang, burn, reset, haunt, anchor, paperRect,
+    // your free hand: 'drink' or 'smoke'. Returns false when the hand is busy or there is nothing to do it with.
+    act: (id, kind) => { const f = figs.get(id); if (!f || f.dead || f.fear > 0.1) return false; return startAct(f, kind); },
+    habit: id => { const f = figs.get(id); return f ? f.habit : null; },
+    mirror: on => { mirrorOn = !!on; },
+    looks: () => LOOKS.slice(),
     burnAlone: (...a) => Flat.burnAlone(...a),
     mood: d => { danger = d; },
     timer: f => { timerF = f; },

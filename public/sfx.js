@@ -303,6 +303,119 @@ window.SFX = (() => {
     }
   }
 
+  /* ---- people: a throat, a vowel, a breath. Nothing recorded. ---- */
+  const VOWEL = { o: [460, 820, 2600], u: [340, 720, 2400], a: [720, 1100, 2500], e: [520, 1750, 2500], m: [260, 1000, 2300], h: [600, 1250, 2550] };
+  function utter({ t = now(), dur = 0.5, f0 = 160, f1 = null, v = 'o', v2 = null, breath = 0.3, voiced = 1, vib = 0, vibRate = 5.5, peak = 0.3, a = 0.04, pan = 0, wet = 0.35, muffled = false }) {
+    const end = t + a + dur;
+    const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (pn) { pn.pan.value = Math.max(-1, Math.min(1, pan)); pn.connect(muffle); }
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(peak, t + a);
+    env.gain.setValueAtTime(peak, Math.max(t + a, end - Math.min(0.2, dur * 0.45)));
+    env.gain.exponentialRampToValueAtTime(0.0001, end);
+    let tail = env;
+    // behind a mask the voice comes out dull
+    if (muffled) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.7; env.connect(lp); tail = lp; }
+    tail.connect(pn || muffle);
+    if (wet) { const w = ctx.createGain(); w.gain.value = wet; tail.connect(w); w.connect(verb); }
+    const mix = ctx.createGain();
+    const soft = ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 1500; soft.Q.value = 0.4;
+    soft.connect(mix);
+    if (voiced > 0) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0, t);
+      if (f1) o.frequency.exponentialRampToValueAtTime(f1, end);
+      if (vib) { const l = ctx.createOscillator(); l.frequency.value = vibRate; const lg = ctx.createGain(); lg.gain.value = vib; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(end + 0.05); }
+      const vg = ctx.createGain(); vg.gain.value = voiced;
+      o.connect(vg); vg.connect(soft); o.start(t); o.stop(end + 0.05);
+    }
+    if (breath > 0) {
+      const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+      const ng = ctx.createGain(); ng.gain.value = breath * 0.5;
+      n.connect(ng); ng.connect(mix); n.start(t, Math.random()); n.stop(end + 0.05);
+    }
+    // three resonances make the vowel
+    const F = VOWEL[v] || VOWEL.o, F2 = v2 ? VOWEL[v2] : null;
+    [[6, 1.0], [9, 0.55], [14, 0.22]].forEach(([q, gn], i) => {
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = q;
+      bp.frequency.setValueAtTime(F[i], t);
+      if (F2) bp.frequency.linearRampToValueAtTime(F2[i], end);
+      const g = ctx.createGain(); g.gain.value = gn * 3;
+      mix.connect(bp); bp.connect(g); g.connect(env);
+    });
+  }
+  // what the ones in the sights make: a gasp, sobbing, a whimper, "no, no", the crying after
+  function voice(kind, { f0 = 130, muffled = false, pan = 0 } = {}) {
+    if (!ok()) return;
+    const t = now() + 0.02, J = (a, b) => a + Math.random() * (b - a), base = { pan, muffled };
+    if (kind === 'gasp') {
+      utter({ ...base, t, dur: 0.2, v: 'h', v2: 'o', breath: 1, voiced: 0, peak: 0.16, a: 0.05, wet: 0.2 });
+      utter({ ...base, t: t + 0.24, dur: J(0.35, 0.55), f0: f0 * 1.45, f1: f0 * 1.05, v: 'o', v2: 'u', breath: 0.35, vib: f0 * 0.03, peak: 0.26, a: 0.03 });
+    } else if (kind === 'sob') {
+      const n = 2 + ((Math.random() * 3) | 0);
+      for (let i = 0; i < n; i++) utter({ ...base, t: t + i * 0.15, dur: 0.07, f0: f0 * 2.1, f1: f0 * 2.3, v: 'h', v2: 'u', breath: 0.9, voiced: 0.35, peak: 0.12, a: 0.015, wet: 0.2 });
+      utter({ ...base, t: t + n * 0.15 + 0.05, dur: J(0.6, 1.0), f0: f0 * 1.7, f1: f0 * 1.2, v: 'o', v2: 'u', breath: 0.55, vib: f0 * 0.09, vibRate: 6.5, peak: 0.2, a: 0.06 });
+    } else if (kind === 'whimper') {
+      utter({ ...base, t, dur: J(0.45, 0.8), f0: f0 * 2.4, f1: f0 * 1.9, v: 'm', v2: 'u', breath: 0.25, vib: f0 * 0.12, vibRate: 7, peak: 0.16, a: 0.05 });
+    } else if (kind === 'plead') {
+      for (let i = 0; i < 2; i++) utter({ ...base, t: t + i * 0.34, dur: 0.24, f0: f0 * (1.6 - i * 0.15), f1: f0 * (1.25 - i * 0.1), v: 'm', v2: 'o', breath: 0.3, vib: f0 * 0.05, peak: 0.22, a: 0.02 });
+    } else if (kind === 'relief') {
+      utter({ ...base, t, dur: 0.5, v: 'h', v2: 'a', breath: 1, voiced: 0, peak: 0.12, a: 0.2, wet: 0.3 });
+      utter({ ...base, t: t + 0.45, dur: J(0.9, 1.3), f0: f0 * 1.5, f1: f0 * 0.95, v: 'a', v2: 'u', breath: 0.6, vib: f0 * 0.1, vibRate: 6, peak: 0.19, a: 0.08 });
+    }
+  }
+  // your own breath when a barrel looks at you
+  let panicTimer = null;
+  function panic(on) {
+    clearInterval(panicTimer); panicTimer = null;
+    if (!on || !ok()) return;
+    let k = 0;
+    panicTimer = setInterval(() => {
+      if (!ok()) return;
+      const inhale = k++ % 2 === 0;
+      noise({ dur: inhale ? 0.22 : 0.3, type: 'bandpass', f: inhale ? 1300 : 950, f2: inhale ? 2100 : 600, q: 1.1, peak: inhale ? 0.07 : 0.085, a: 0.05 });
+    }, 380);
+  }
+
+  /* ---- the free hand: glass, bottle, cigarette ---- */
+  function clink(level = 0.3) {
+    if (!ok()) return;
+    const t = now();
+    tone({ t, f: 2900, dur: 0.28, peak: level * 0.22, a: 0.001, wet: 0.3 });
+    tone({ t, f: 4350, dur: 0.18, peak: level * 0.13, a: 0.001 });
+    tone({ t, f: 6100, dur: 0.1, peak: level * 0.07, a: 0.001 });
+  }
+  function glassDown(level = 0.5) {
+    if (!ok()) return;
+    const t = now();
+    thump(t, 170, 90, level * 0.35, 0.06);
+    noise({ t, dur: 0.03, type: 'bandpass', f: 2400, q: 2, peak: level * 0.2 });
+    tone({ t, f: 2600, dur: 0.12, peak: level * 0.07, a: 0.001 });
+  }
+  function pour(sec = 0.9) {
+    if (!ok()) return;
+    const t = now();
+    for (let i = 0; i < sec * 9; i++) noise({ t: t + i / 9 + Math.random() * 0.03, dur: 0.07, type: 'bandpass', f: 500 + Math.random() * 500, f2: 900 + Math.random() * 600, q: 6, peak: 0.12 });
+    noise({ t, dur: sec, type: 'bandpass', f: 1800, q: 1.5, peak: 0.03, a: 0.05 });
+  }
+  function gulp(level = 0.4) {
+    if (!ok()) return;
+    const t = now();
+    for (const d of [0, 0.42]) { tone({ t: t + d, f: 210, f2: 110, dur: 0.09, peak: level * 0.4, a: 0.005 }); noise({ t: t + d, dur: 0.06, type: 'lowpass', f: 400, q: 2, peak: level * 0.3 }); }
+    noise({ t: t + 0.9, dur: 0.45, type: 'bandpass', f: 900, f2: 600, q: 0.8, peak: level * 0.12, a: 0.04 });
+  }
+  function drag(level = 0.3) {
+    if (!ok()) return;
+    const t = now();
+    for (let i = 0; i < 26; i++) noise({ t: t + Math.random() * 1.1, dur: 0.006 + Math.random() * 0.01, type: 'highpass', f: 3000 + Math.random() * 3000, q: 1, peak: level * (0.05 + Math.random() * 0.12) });
+    noise({ t, dur: 1.1, type: 'bandpass', f: 1400, f2: 2200, q: 1.2, peak: level * 0.12, a: 0.3 });
+  }
+  function exhale(level = 0.25) {
+    if (!ok()) return;
+    noise({ dur: 1.4, type: 'bandpass', f: 900, f2: 500, q: 0.9, peak: level * 0.15, a: 0.15 });
+  }
+
   function setMuted(v) {
     muted = !!v;
     localStorage.setItem('df_mute', muted ? '1' : '0');
@@ -314,6 +427,7 @@ window.SFX = (() => {
     unlock, heart, droneOn, onBeat: fn => beatListeners.push(fn),
     cockHalf, cockFull, release, dryFire, bang, spin, advance, clack, tension, tensionLevel,
     tick, key, type, glitch, impact, knock, whisper, haunt, aim, splat, thud, burn, drip,
+    voice, panic, clink, glassDown, pour, gulp, drag, exhale,
     setMuted, get muted() { return muted; }
   };
 })();

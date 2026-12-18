@@ -296,6 +296,7 @@
         if (m.e.k === 'hold') onHold(m.e);
         else if (m.e.k === 'whisper') onWhisper(m.e);
         else if (m.e.k === 'haunt') onHaunt(m.e);
+        else if (m.e.k === 'act') { if (S && m.e.id !== ME && Scene.act) Scene.act(m.e.id, m.e.what); }
         else enqueue(() => playEvent(m.e));
         break;
       case 'err': toast(m.msg); break;
@@ -381,7 +382,9 @@
     renderScene();
     renderCenter();
     renderDock();
+    habitBar();
     mood();
+    SFX.panic(aiming && S.aimId === ME && S.turnId !== ME && !!mine() && mine().alive);
   }
 
   function stateWord(p) {
@@ -587,6 +590,7 @@
     </div>`;
   }
 
+  const ROOMS = [['cellar', 'the cellar'], ['cold', 'the cold room'], ['motel', 'room 13'], ['chapel', 'the chapel'], ['ward', 'ward 6']];
   function rulesHTML() {
     const host = S.hostId === ME, st = S.settings;
     const seg = (k, opts) => `<div class="seg">${opts.map(([v, l]) =>
@@ -596,6 +600,7 @@
     const hostP = S.players.find(p => p.id === S.hostId) || S.witnesses.find(w => w.id === S.hostId);
     const label = n < 2 ? 'waiting for players' : can ? 'load the gun' : `${ready} of ${n} loaded`;
     return `<div class="rules">
+      <div class="rule rule-wide"><span class="rule-k">the room</span>${seg('map', ROOMS)}</div>
       ${S.solo ? `<div class="rule"><span class="rule-k">strangers</span>${seg('bots', [[1, '1'], [2, '2'], [3, '3']])}</div>` : ''}
       <div class="rule"><span class="rule-k">when it fires</span>${seg('mode', [['one', 'game ends'], ['last', 'last one standing']])}</div>
       <div class="rule"><span class="rule-k">live rounds</span>${seg('rounds', [[1, '1'], [2, '2'], [3, '3']])}</div>
@@ -1319,12 +1324,65 @@
   document.addEventListener('keydown', e => {
     if (typing(e)) return;
     if (e.code === 'Space' && canPull()) { e.preventDefault(); if (!e.repeat) holdStart(); return; }
-    if (e.key === 'Escape') closeWhispers();
+    if (e.key === 'Escape') { closeWhispers(); if (mirrorOpen) openMirror(false); }
+    if (S && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && /^[ds]$/i.test(e.key)) { doAct(e.key.toLowerCase() === 'd' ? 'drink' : 'smoke'); return; }
     if (S && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9]$/.test(e.key)) {
       sendWhisper(e.key === '0' ? 9 : Number(e.key) - 1);
     }
   });
   document.addEventListener('keyup', e => { if (e.code === 'Space' && hold) { e.preventDefault(); holdEnd(); } });
+
+  /* ---------------- your face, your habits ---------------- */
+  const FACES = [['grin', 'the grin', 'plaster. a cigarette in its teeth.'], ['smiler', 'the smiler', 'it has not stopped smiling.'],
+    ['officer', 'the officer', 'stitched leather, a gas mask, a cap.'], ['plague', 'the doctor', 'a beak, a hat, a crow.'],
+    ['gp5', 'the gas mask', 'grey rubber and a hose.'], ['sack', 'the sack', 'the mouth sewn shut.'],
+    ['bandage', 'the wrapped', 'gauze. one eye left.'], ['porcelain', 'the doll', 'cracked porcelain.']];
+  const COAT_LIST = [[null, 'its own'], ['ash', '#2a2724'], ['oxblood', '#4a1517'], ['olive', '#3c3d29'], ['rust', '#4a2a18'], ['bone', '#7d776c'], ['night', '#1a1d29']];
+  const HABITS = [['none', 'nothing'], ['smoke', 'cigarettes'], ['drink', 'vodka'], ['both', 'both']];
+  let myLook = (() => { try { return JSON.parse(localStorage.getItem('df_look')); } catch { return null; } })();
+  if (!myLook || !FACES.some(f => f[0] === myLook.mask)) {
+    myLook = { mask: pick(FACES)[0], coat: null, habit: pick(['smoke', 'drink', 'both', 'none']) };
+    localStorage.setItem('df_look', JSON.stringify(myLook));
+  }
+  let mirrorOpen = false;
+  const canDress = () => !!S && !!mine() && (S.phase === 'lobby' || S.phase === 'over');
+  function setLook(patch) {
+    myLook = { ...myLook, ...patch };
+    localStorage.setItem('df_look', JSON.stringify(myLook));
+    send({ t: 'look', look: myLook });
+    SFX.key();
+    renderMirror();
+  }
+  function renderMirror() {
+    setHTML($('#mrFaces'), FACES.map(([k, n, d]) => `<button type="button" class="mr-face${myLook.mask === k ? ' on' : ''}" data-act="face" data-v="${k}"><b>${n}</b><span>${d}</span></button>`).join(''));
+    setHTML($('#mrCoats'), COAT_LIST.map(([k, c]) => `<button type="button" class="mr-coat${k ? '' : ' own'}${(myLook.coat || null) === k ? ' on' : ''}" data-act="coat" data-v="${k || ''}" title="${k || 'its own'}" aria-label="coat: ${k || 'its own'}"${k ? ` style="background:${c}"` : ''}></button>`).join(''));
+    setHTML($('#mrHabit'), HABITS.map(([k, n]) => `<button type="button" class="${myLook.habit === k ? 'on' : ''}" data-act="habit" data-v="${k}">${n}</button>`).join(''));
+  }
+  function openMirror(on) {
+    mirrorOpen = !!on && canDress();
+    $('#mirror').hidden = !mirrorOpen;
+    document.body.classList.toggle('dressing', mirrorOpen);
+    Scene.mirror && Scene.mirror(mirrorOpen);
+    if (mirrorOpen) renderMirror();
+  }
+  // the top bar shows what your free hand can do, and the mirror between games
+  function habitBar() {
+    const me = mine(), hab = me && Scene.habit ? Scene.habit(ME) : null;
+    const alive = me && me.fate !== 'shot' && me.fate !== 'fled';
+    $('#btnMirror').hidden = !canDress();
+    $('#btnDrink').hidden = !(alive && (hab === 'drink' || hab === 'both'));
+    $('#btnSmoke').hidden = !(alive && (hab === 'smoke' || hab === 'both'));
+    if (mirrorOpen && !canDress()) openMirror(false);
+  }
+  let lastAct = 0;
+  function doAct(kind) {
+    if (!S || !mine() || Date.now() - lastAct < 2600 || mirrorOpen) return;
+    if (Scene.act && Scene.act(ME, kind)) { lastAct = Date.now(); send({ t: 'act', what: kind }); }
+  }
+  $('#btnMirror').addEventListener('click', () => { SFX.unlock(); openMirror(!mirrorOpen); });
+  $('#mrClose').addEventListener('click', () => openMirror(false));
+  $('#btnDrink').addEventListener('click', () => doAct('drink'));
+  $('#btnSmoke').addEventListener('click', () => doAct('smoke'));
 
   /* ---------------- whispers ---------------- */
   let lastWhisper = 0;
@@ -1371,9 +1429,13 @@
       case 'set': {
         const k = b.dataset.k;
         SFX.key();
-        send({ t: 'settings', [k]: k === 'mode' ? b.dataset.v : Number(b.dataset.v) });
+        send({ t: 'settings', [k]: k === 'mode' || k === 'map' ? b.dataset.v : Number(b.dataset.v) });
+        if (k === 'map') localStorage.setItem('df_map', b.dataset.v);
         break;
       }
+      case 'face': setLook({ mask: b.dataset.v }); break;
+      case 'coat': setLook({ coat: b.dataset.v || null }); break;
+      case 'habit': setLook({ habit: b.dataset.v }); break;
     }
   });
   document.addEventListener('change', e => {
@@ -1430,6 +1492,7 @@
 
   /* ---------------- screens ---------------- */
   function showTitle() {
+    if (mirrorOpen) openMirror(false);
     $('#title').hidden = false;
     $('#table').hidden = true;
     document.body.dataset.phase = 'title';
@@ -1510,9 +1573,10 @@
     tc.pos += 14 + Math.floor(Math.random() * 7);
     tc.api.rotate(tc.pos, 900, 'cubic-bezier(.15,.6,.2,1)');
     SFX.spin(0.9, 10);
-    send(kind === 'create' ? { t: 'create', name, capable: CAN_STAKE }
-      : kind === 'solo' ? { t: 'solo', name, capable: CAN_STAKE, bots: 2 }
-      : { t: 'join', name, code, capable: CAN_STAKE });
+    const map = localStorage.getItem('df_map') || 'cellar';
+    send(kind === 'create' ? { t: 'create', name, capable: CAN_STAKE, look: myLook, map }
+      : kind === 'solo' ? { t: 'solo', name, capable: CAN_STAKE, bots: 2, look: myLook, map }
+      : { t: 'join', name, code, capable: CAN_STAKE, look: myLook });
   }
 
   /* ---------------- disclaimer ---------------- */

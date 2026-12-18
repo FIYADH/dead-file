@@ -340,6 +340,45 @@ async function main() {
       check(me.state.players.filter(p => p.bot).every(p => p.armed), 'dead strangers come back with new files');
       me.close();
     }
+
+    // 13. faces, coats, habits and the map: only known names, only between games, only the host picks the room
+    {
+      const a = new Bot('vee'), b = new Bot('wes');
+      await a.open(); await b.open();
+      a.send({ t: 'create', name: 'vee', capable: true, look: { mask: 'sack', coat: 'oxblood', habit: 'both', evil: '<script>' }, map: 'chapel' });
+      await a.until(x => x.state);
+      b.send({ t: 'join', code: a.state.code, name: 'wes', capable: true, look: { mask: 'nope', coat: 'night' } });
+      await a.until(x => x.state.players.length === 2);
+      const pa = a.state.players.find(p => p.id === a.me), pb = a.state.players.find(p => p.id === b.me);
+      check(pa.look && pa.look.mask === 'sack' && pa.look.coat === 'oxblood' && pa.look.habit === 'both' && !('evil' in pa.look), 'a chosen look reaches the table, cleaned');
+      check(pb.look && pb.look.mask === null && pb.look.coat === 'night', 'an unknown face is dropped, the rest kept');
+      check(a.state.settings.map === 'chapel', 'the table opens in the chosen room');
+      b.send({ t: 'settings', map: 'ward' });
+      a.send({ t: 'settings', map: 'basement-of-doom' });
+      await sleep(150);
+      check(a.state.settings.map === 'chapel', 'guests and unknown rooms can not move the table');
+      a.send({ t: 'settings', map: 'motel' });
+      await a.until(x => x.state.settings.map === 'motel');
+      check(true, 'the host moves the table to another room');
+      b.send({ t: 'look', look: { mask: 'porcelain', coat: 'bone', habit: 'drink' } });
+      await a.until(x => x.state.players.find(p => p.id === b.me).look.mask === 'porcelain');
+      check(true, 'a player changes face in the lobby');
+      armAll([a, b]);
+      await armed([a, b]);
+      a.send({ t: 'start' });
+      await a.until(x => x.state.phase !== 'lobby');
+      b.send({ t: 'look', look: { mask: 'grin' } });
+      await sleep(150);
+      check(a.state.players.find(p => p.id === b.me).look.mask === 'porcelain', 'nobody changes face during a game');
+      a.close(); b.close();
+      const s = new Bot('xan');
+      await s.open();
+      s.send({ t: 'solo', name: 'xan', capable: true, bots: 3, look: { mask: 'grin' } });
+      await s.until(x => x.state && x.state.players.length === 4);
+      const masks = s.state.players.map(p => p.look && p.look.mask);
+      check(masks.every(Boolean) && new Set(masks).size === 4, 'strangers each wear a face nobody else at the table wears');
+      s.close();
+    }
   } catch (e) {
     failures++;
     console.log('FAIL ', e.message);

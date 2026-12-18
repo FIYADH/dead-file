@@ -24,6 +24,17 @@ const BOT_FILES = [
 const BOT_WORDS = ['i can still hear it clicking', 'tell them i tried', 'it was the only copy', 'do not look at my screen', 'you are next',
   'it is cold under the table', 'i never backed it up', 'wake me up', 'keep pulling', 'it does not hurt. it just stops'];
 const pick = a => a[randInt(a.length)];
+// what a player looks like and where the table stands: only these names exist, anything else is dropped
+const FACES = ['grin', 'smiler', 'officer', 'plague', 'gp5', 'sack', 'bandage', 'porcelain'];
+const COATS = ['ash', 'oxblood', 'olive', 'rust', 'bone', 'night'];
+const HABITS = ['none', 'smoke', 'drink', 'both'];
+const MAPS = ['cellar', 'cold', 'motel', 'chapel', 'ward'];
+function cleanLook(l) {
+  if (!l || typeof l !== 'object') return null;
+  const one = (v, list) => (list.includes(v) ? v : null);
+  const out = { mask: one(l.mask, FACES), coat: one(l.coat, COATS), habit: one(l.habit, HABITS) };
+  return out.mask || out.coat || out.habit ? out : null;
+}
 
 const T = {
   load: 3400,       // the rounds go in and the cylinder spins before a round's first turn
@@ -91,7 +102,7 @@ function createHub(o = {}) {
   function newRoom() {
     const room = {
       code: makeCode(), members: [], hostId: null, phase: 'lobby',
-      settings: { mode: 'one', turnSec: 20, spins: 1, rounds: 1, betrayals: 1 },
+      settings: { mode: 'one', turnSec: 20, spins: 1, rounds: 1, betrayals: 1, map: 'cellar' },
       round: 0, turnId: null, aimId: null, mustSelf: false, deadline: null, gun: null, winners: null, spunThisTurn: false,
       timers: new Set(), turnTimer: null, epoch: 0, dead: false, solo: false
     };
@@ -106,7 +117,7 @@ function createHub(o = {}) {
       room, name, role, capable, seat: -1,
       conn: null, connected: false, dropTimer: null, gone: false,
       armed: false, file: null, alive: false, fate: null, deleteState: null, deleteDetail: null, deleteSeq: 0,
-      spins: 0, betrayals: 0, haunts: 0, lastWords: null, holding: false, whisperAt: 0, bot: false
+      spins: 0, betrayals: 0, haunts: 0, lastWords: null, holding: false, whisperAt: 0, actAt: 0, bot: false, look: null
     };
     if (role === 'player') m.seat = freeSeat(room);
     room.members.push(m);
@@ -135,7 +146,7 @@ function createHub(o = {}) {
       gun: g ? { pulls: g.pulls, seal: g.seal, rounds: g.rounds } : null,
       winners: room.winners, publicUrl, downloadUrl, stats, solo: room.solo,
       players: seated(room).map(m => ({
-        id: m.id, name: m.name, seat: m.seat, armed: m.armed, file: shownFile(room, m), alive: m.alive, fate: m.fate, bot: m.bot,
+        id: m.id, name: m.name, seat: m.seat, armed: m.armed, file: shownFile(room, m), alive: m.alive, fate: m.fate, bot: m.bot, look: m.look,
         deleteState: m.deleteState, deleteDetail: m.deleteDetail, spins: m.spins, betrayals: m.betrayals, haunts: m.haunts,
         lastWords: m.lastWords, connected: m.connected, holding: m.holding, gone: m.gone
       })),
@@ -201,8 +212,15 @@ function createHub(o = {}) {
       const b = newMember(room, pick(BOT_NAMES.filter(x => !taken.has(x))), 'player', true);
       sessions.delete(b.token); // nobody can ever speak as a stranger
       b.bot = true; b.connected = true; b.armed = true; b.file = fakeFile(room);
+      b.look = botLook(room, b);
     }
     room.settings.bots = n;
+  }
+  // a stranger never wears a face someone else at the table already wears
+  function botLook(room, b) {
+    const worn = new Set(room.members.filter(m => m !== b && m.look && m.look.mask).map(m => m.look.mask));
+    const free = FACES.filter(f => !worn.has(f));
+    return { mask: pick(free.length ? free : FACES), coat: pick(COATS), habit: pick(['smoke', 'drink', 'both', 'both', 'none']) };
   }
   const botsTurn = (room, b) => room.phase === 'turn' && room.turnId === b.id && b.alive;
 
@@ -529,6 +547,8 @@ function createHub(o = {}) {
         const room = newRoom();
         const capable = !!msg.capable;
         const m = newMember(room, cleanName(msg.name), capable ? 'player' : 'witness', capable);
+        m.look = cleanLook(msg.look);
+        if (MAPS.includes(msg.map)) room.settings.map = msg.map;
         room.hostId = m.id;
         attach(conn, m);
         log(`${room.code} opened`);
@@ -544,6 +564,8 @@ function createHub(o = {}) {
         room.solo = true;
         room.settings.mode = 'last';
         const m = newMember(room, cleanName(msg.name), 'player', true);
+        m.look = cleanLook(msg.look);
+        if (MAPS.includes(msg.map)) room.settings.map = msg.map;
         room.hostId = m.id;
         setBots(room, [1, 2, 3].includes(Number(msg.bots)) ? Number(msg.bots) : 2);
         attach(conn, m);
@@ -563,6 +585,7 @@ function createHub(o = {}) {
         const capable = !!msg.capable;
         const sit = capable && !msg.watch && room.phase === 'lobby' && seated(room).length < MAX_SEATS;
         const m = newMember(room, cleanName(msg.name), sit ? 'player' : 'witness', capable);
+        m.look = cleanLook(msg.look);
         attach(conn, m);
         reassignHost(room);
         send(conn, { t: 'joined', token: m.token, code: room.code });
@@ -626,6 +649,17 @@ function createHub(o = {}) {
         if ([1, 2, 3].includes(Number(msg.rounds))) s.rounds = Number(msg.rounds);
         if ([0, 1, 2].includes(Number(msg.betrayals))) s.betrayals = Number(msg.betrayals);
         if (room.solo && [1, 2, 3].includes(Number(msg.bots))) setBots(room, Number(msg.bots));
+        if (MAPS.includes(msg.map)) s.map = msg.map;
+        broadcastState(room);
+        return;
+      }
+
+      case 'look': {
+        // only between games: nobody changes faces with the gun on the table
+        if (room.phase !== 'lobby' && room.phase !== 'over') return;
+        const l = cleanLook(msg.look);
+        if (!l) return;
+        me.look = l;
         broadcastState(room);
         return;
       }
@@ -676,6 +710,16 @@ function createHub(o = {}) {
         if (now - me.whisperAt < 2200) return;
         me.whisperAt = now;
         event(room, { k: 'whisper', id: me.id, name: me.name, i });
+        return;
+      }
+
+      // a drink or a drag on a cigarette: only the living, at their own seat, and not too often
+      case 'act': {
+        if (!['drink', 'smoke'].includes(msg.what) || me.role !== 'player' || me.fate === 'shot' || me.gone) return;
+        const now = Date.now();
+        if (now - me.actAt < 2500) return;
+        me.actAt = now;
+        event(room, { k: 'act', id: me.id, what: msg.what }, me.id);
         return;
       }
 

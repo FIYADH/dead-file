@@ -59,6 +59,9 @@
       </div>
       <div class="tb-right">
         <span class="note" id="netNote"></span>
+        <button class="link" id="btnMirror" type="button" hidden>your face</button>
+        <button class="link" id="btnDrink" type="button" hidden>drink <kbd>D</kbd></button>
+        <button class="link" id="btnSmoke" type="button" hidden>smoke <kbd>S</kbd></button>
         <button class="link" id="btnWhisper" type="button" aria-haspopup="true">whisper <kbd>1-0</kbd></button>
         <button class="link" id="btnVoice" type="button"></button>
         <button class="icon-btn" id="btnMute" type="button" aria-label="Sound on or off"></button>
@@ -77,6 +80,14 @@
         </div>
       </div>
       <div class="banner" id="banner" hidden></div>
+      <aside class="mirror" id="mirror" hidden aria-label="Your face">
+        <div class="mr-head"><span class="kicker">the mirror</span><button class="link" id="mrClose" type="button">back to the table</button></div>
+        <p class="mr-lede">This is who the others see across the table.</p>
+        <div class="mr-faces" id="mrFaces"></div>
+        <div class="mr-row"><span class="rule-k">coat</span><div class="mr-coats" id="mrCoats"></div></div>
+        <div class="mr-row"><span class="rule-k">habit</span><div class="seg" id="mrHabit"></div></div>
+        <p class="fine">At the table, <kbd>D</kbd> takes a drink and <kbd>S</kbd> a drag. Everyone sees it.</p>
+      </aside>
     </div>
 
     <footer class="dock">
