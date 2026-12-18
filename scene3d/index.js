@@ -917,6 +917,17 @@ function build3D() {
   // a bird moves its head in snaps, not glides; it looks at you a lot
   function stepCrow(f, dt, t) {
     const c = f.crow.userData;
+    if (f.dead && !reduced) {
+      // it does not stay with the dead: up, away, into the dark
+      c.away = (c.away || 0) + dt;
+      const k = Math.min(1, c.away / 3.2);
+      f.crow.position.set(0.15 + k * k * 0.9, 0.458 + k * 1.6, 0.012 - k * k * 1.4);
+      const w = Math.sin(t * 34) * 0.95;
+      c.wings[0].rotation.z = -0.08 - w; c.wings[1].rotation.z = 0.08 + w;
+      f.crow.visible = k < 1;
+      return;
+    }
+    if (c.away) { c.away = 0; f.crow.visible = true; f.crow.position.set(0.15, 0.458, 0.012); }
     c.next -= dt;
     if (c.next <= 0) {
       c.next = rand(0.35, 2.0);
@@ -2429,7 +2440,11 @@ function build3D() {
       }
       f.glanceT = Math.max(0, (f.glanceT || 0) - dt);
       if (f.glanceT > 0) { const k = Math.sin(Math.min(1, (1.4 - f.glanceT) / 1.4) * Math.PI); tHeadY += f.glanceDir * 1.05 * Math.min(1, k * 1.6); tHeadP -= 0.12 * k; }
-      f.lean = ease(f.lean, tLean, f.dead ? 3.2 : 4, dt);
+      if (f.dead && !reduced) {
+        // dead weight: it drops, hits, bounces once and settles
+        f.leanV = (f.leanV || 0) + ((tLean - f.lean) * 55 - f.leanV * 9) * dt;
+        f.lean += f.leanV * dt;
+      } else { f.lean = ease(f.lean, tLean, 4, dt); f.leanV = 0; }
       f.yaw = ease(f.yaw, tYaw, 3, dt);
       f.headP = ease(f.headP, tHeadP, 4, dt);
       f.headY = ease(f.headY, tHeadY * 0.75, 4, dt);
@@ -2484,7 +2499,13 @@ function build3D() {
       const tq = tremor(f, now, shakeAmt);
       f.torso.position.set(tq.x, 0.5 + br * 0.003 + f.heave * 0.012, -0.05 + tq.z);
       const localSnap = f.root.worldToLocal(f.root.position.clone().add(f.snap)).sub(f.root.worldToLocal(f.root.position.clone()));
-      f.head.rotation.set(f.headP + localSnap.z * 1.2, f.headY - localSnap.x * 1.2, f.dead ? 0.3 : 0.08);
+      // the doll's head snaps to one side now and then, the way a doll's does
+      if (f.look === 'porcelain' && !f.dead && !reduced) {
+        f.tiltIn = (f.tiltIn === undefined ? rand(3, 8) : f.tiltIn) - dt;
+        if (f.tiltIn <= 0) { f.tiltIn = rand(4, 11); f.tiltT = (Math.random() < 0.5 ? -1 : 1) * rand(0.3, 0.5); }
+        f.tilt = ease(f.tilt || 0, f.tiltIn > 2.5 ? f.tiltT || 0 : 0, f.tiltIn > 2.5 ? 30 : 6, dt);
+      }
+      f.head.rotation.set(f.headP + localSnap.z * 1.2, f.headY - localSnap.x * 1.2, f.dead ? 0.3 : 0.08 + (f.tilt || 0));
       f.root.updateMatrixWorld(true);
       f.animate(dt, now);
 
