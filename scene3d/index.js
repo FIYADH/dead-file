@@ -524,33 +524,82 @@ function build3D() {
   }
 
   /* ======================= the gun ======================= */
+  // blued steel worn back to silver where hands have held it, with pits of rust
+  function gunMetalCanvas() {
+    const [c, g] = cnv(512, 256);
+    g.fillStyle = '#2a2c31'; g.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 900; i++) { g.strokeStyle = `rgba(${Math.random() < 0.5 ? '200,205,215' : '0,0,0'},${rand(0.03, 0.1)})`; g.lineWidth = rand(0.5, 1.2); const y = rand(0, 256), x = rand(0, 512); line(g, x, y, x + rand(20, 160), y + rand(-2, 2)); }
+    for (let i = 0; i < 60; i++) blot(g, rand(0, 512), rand(0, 256), rand(6, 30), `rgba(165,170,178,${rand(0.06, 0.18)})`);
+    for (let i = 0; i < 18; i++) blot(g, rand(0, 512), rand(0, 256), rand(3, 12), `rgba(90,44,20,${rand(0.15, 0.35)})`);
+    return c;
+  }
+  // walnut, checkered where the hand goes, the varnish worn through
+  function gripCanvas() {
+    const [c, g] = cnv(256, 256);
+    g.fillStyle = '#3a2213'; g.fillRect(0, 0, 256, 256);
+    for (let k = 0; k < 40; k++) { g.strokeStyle = `rgba(${rand(70, 110) | 0},${rand(40, 60) | 0},${rand(20, 30) | 0},${rand(0.2, 0.45)})`; g.lineWidth = rand(1, 3); g.beginPath(); const x = rand(0, 256); for (let y = 0; y <= 256; y += 8) g.lineTo(x + Math.sin(y * 0.03 + k) * 6, y); g.stroke(); }
+    g.save(); g.beginPath(); g.ellipse(128, 128, 84, 104, 0, 0, Math.PI * 2); g.clip();
+    g.strokeStyle = 'rgba(12,6,2,.55)'; g.lineWidth = 1.4;
+    for (let d = -300; d < 300; d += 7) { line(g, d, 0, d + 256, 256); line(g, d + 256, 0, d, 256); }
+    g.restore();
+    grime(g, 256, 256, 10, 0.3);
+    return c;
+  }
   function buildGun() {
     const g = new THREE.Group();
-    const metal = new THREE.MeshStandardMaterial({ color: 0x2b2b2e, metalness: 0.92, roughness: 0.3, envMapIntensity: 0.6 });
-    const wood = new THREE.MeshStandardMaterial({ color: 0x3a2213, roughness: 0.55, envMapIntensity: 0.3 });
+    const metalCanvas = gunMetalCanvas(), gripC = gripCanvas();
+    const metalTex = tex(metalCanvas), gripT = tex(gripC);
+    const metal = new THREE.MeshPhysicalMaterial({ map: metalTex, color: 0xb8bcc4, metalness: 0.9, roughness: 0.32, clearcoat: 0.35, clearcoatRoughness: 0.4, envMapIntensity: 0.8 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x050506, metalness: 0.6, roughness: 0.6 });
+    const wood = new THREE.MeshStandardMaterial({ map: gripT, roughness: 0.6, envMapIntensity: 0.4, bumpMap: gripT, bumpScale: 0.6 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0x9a7a3a, metalness: 1, roughness: 0.35 });
     const mesh = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
     const shape = pts => { const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); return s; };
-    const ext = (s, depth) => { const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 2, curveSegments: 8 }); geo.translate(0, 0, -depth / 2); return geo; };
-    mesh(ext(shape([[-0.034, 0.046], [0.056, 0.046], [0.06, 0.014], [0.022, 0.0], [0.006, -0.012], [-0.006, -0.01], [-0.03, 0.012]]), 0.02), metal, 0, 0, 0);
+    const ext = (s, depth, bevel = 0.002) => { const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 10 }); geo.translate(0, 0, -depth / 2); return geo; };
+    // the frame: a top strap over the cylinder, the recoil shield behind it, the lug in front
+    const frame = shape([[-0.036, 0.048], [0.057, 0.052], [0.061, 0.016], [0.054, 0.006], [0.022, 0.0], [0.006, -0.012], [-0.006, -0.01], [-0.032, 0.012]]);
+    const win = new THREE.Path(); win.moveTo(0.012, 0.042); win.lineTo(0.052, 0.044); win.lineTo(0.052, 0.012); win.lineTo(0.012, 0.01); win.lineTo(0.012, 0.042); frame.holes.push(win);
+    mesh(ext(frame, 0.02), metal, 0, 0, 0);
+    mesh(new THREE.BoxGeometry(0.006, 0.036, 0.024), metal, 0.009, 0.028, 0); // recoil shield
     const grip = new THREE.Shape();
-    grip.moveTo(-0.03, 0.012); grip.lineTo(0.0, 0.0); grip.bezierCurveTo(0.006, -0.04, 0.0, -0.08, -0.014, -0.102);
-    grip.lineTo(-0.048, -0.098); grip.bezierCurveTo(-0.054, -0.06, -0.046, -0.02, -0.03, 0.012);
-    mesh(ext(grip, 0.026), wood, 0, 0, 0);
-    const barrel = mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.135, 20), metal, 0.122, 0.034, 0); barrel.rotation.z = Math.PI / 2;
-    mesh(new THREE.BoxGeometry(0.11, 0.012, 0.016), metal, 0.114, 0.02, 0);
-    mesh(new THREE.BoxGeometry(0.004, 0.006, 0.004), metal, 0.186, 0.046, 0);
-    const drum = mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.042, 24), metal, 0.032, 0.03, 0); drum.rotation.z = Math.PI / 2;
-    for (let i = 0; i < 6; i++) {
-      const f = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.004, 0.006), new THREE.MeshStandardMaterial({ color: 0x111112, metalness: 0.8, roughness: 0.5 }));
-      const a = i / 6 * Math.PI * 2; f.position.set(0.032, 0.03 + Math.cos(a) * 0.02, Math.sin(a) * 0.02); f.rotation.x = a; g.add(f);
+    grip.moveTo(-0.032, 0.012); grip.lineTo(0.0, 0.0); grip.bezierCurveTo(0.006, -0.04, 0.0, -0.08, -0.014, -0.102);
+    grip.lineTo(-0.048, -0.098); grip.bezierCurveTo(-0.054, -0.06, -0.046, -0.02, -0.032, 0.012);
+    const gripGeo = ext(grip, 0.027, 0.003);
+    { const p = gripGeo.attributes.position, uv = gripGeo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + 0.06) / 0.07, (p.getY(i) + 0.105) / 0.12); }
+    mesh(gripGeo, wood, 0, 0, 0);
+    mesh(new THREE.BoxGeometry(0.036, 0.006, 0.03), metal, -0.031, -0.1, 0).rotation.z = 0.12; // butt cap
+    const ring = mesh(new THREE.TorusGeometry(0.008, 0.0018, 6, 16), metal, -0.04, -0.11, 0); ring.rotation.y = Math.PI / 2;
+    for (const z of [-0.0148, 0.0148]) { const sc = mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 0.002, 12), metal, -0.024, -0.05, z); sc.rotation.x = Math.PI / 2; }
+    // the barrel: eight flats, a rib on top, the front sight, the ejector rod beneath
+    const barrel = mesh(new THREE.CylinderGeometry(0.0088, 0.0098, 0.135, 8), metal, 0.124, 0.034, 0); barrel.rotation.z = Math.PI / 2; barrel.rotation.x = Math.PI / 8;
+    mesh(new THREE.BoxGeometry(0.128, 0.004, 0.0055), metal, 0.126, 0.0445, 0);
+    mesh(new THREE.BoxGeometry(0.006, 0.008, 0.0025), metal, 0.184, 0.048, 0);
+    mesh(new THREE.BoxGeometry(0.004, 0.004, 0.008), dark, -0.03, 0.051, 0); // rear notch
+    const rod = mesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.085, 10), metal, 0.104, 0.0195, 0); rod.rotation.z = Math.PI / 2;
+    mesh(new THREE.SphereGeometry(0.0048, 10, 8), metal, 0.147, 0.0195, 0);
+    // the cylinder: seven chambers, seven flutes; it turns a chamber at every pull
+    const drum = new THREE.Group(); drum.position.set(0.032, 0.03, 0); g.add(drum);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.0215, 0.0215, 0.04, 56), metal); body.rotation.z = Math.PI / 2; body.castShadow = true; drum.add(body);
+    for (const x of [-0.0205, 0.0205]) { const bev = new THREE.Mesh(new THREE.TorusGeometry(0.0205, 0.0012, 6, 42), metal); bev.position.x = x; bev.rotation.y = Math.PI / 2; drum.add(bev); }
+    const chamberMat = new THREE.MeshBasicMaterial({ color: 0x020202 });
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * Math.PI * 2, a2 = a + Math.PI / 7;
+      const hole = new THREE.Mesh(new THREE.CircleGeometry(0.0046, 16), chamberMat);
+      hole.position.set(0.0203, Math.cos(a) * 0.0128, Math.sin(a) * 0.0128); hole.rotation.y = Math.PI / 2; drum.add(hole);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.0048, 0.0007, 4, 16), brass); rim.position.copy(hole.position).setX(-0.0203); rim.rotation.y = Math.PI / 2; drum.add(rim);
+      const flute = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.0036, 0.0055), dark);
+      flute.position.set(0.002, Math.cos(a2) * 0.0198, Math.sin(a2) * 0.0198); flute.rotation.x = -a2; drum.add(flute);
     }
-    const guard = mesh(new THREE.TorusGeometry(0.016, 0.0028, 8, 18, Math.PI), metal, 0.014, -0.004, 0); guard.rotation.z = Math.PI;
-    mesh(new THREE.BoxGeometry(0.004, 0.018, 0.006), metal, 0.012, -0.006, 0).rotation.z = 0.3;
-    const hammer = new THREE.Group(); hammer.position.set(-0.03, 0.044, 0); g.add(hammer);
-    const hm = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.026, 0.008), metal); hm.position.set(-0.004, 0.01, 0); hm.rotation.z = 0.5; hm.castShadow = true; hammer.add(hm);
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0.19, 0.034, 0); g.add(muzzle);
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.006, 16), new THREE.MeshBasicMaterial({ color: 0x000000 }));
-    hole.position.set(0.1905, 0.034, 0); hole.rotation.y = Math.PI / 2; g.add(hole);
+    const pin = new THREE.Mesh(new THREE.CircleGeometry(0.0022, 10), chamberMat); pin.position.x = 0.0205; pin.rotation.y = Math.PI / 2; drum.add(pin);
+    // guard and trigger
+    const guard = mesh(new THREE.TorusGeometry(0.016, 0.0028, 8, 22, Math.PI), metal, 0.014, -0.004, 0); guard.rotation.z = Math.PI;
+    const trig = mesh(new THREE.TorusGeometry(0.012, 0.0022, 6, 12, Math.PI * 0.45), metal, 0.016, 0.002, 0); trig.rotation.z = Math.PI * 1.15;
+    const hammer = new THREE.Group(); hammer.position.set(-0.03, 0.046, 0); g.add(hammer);
+    const hm = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.026, 0.007), metal); hm.position.set(-0.004, 0.01, 0); hm.rotation.z = 0.5; hm.castShadow = true; hammer.add(hm);
+    const spur = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.004, 0.009), metal); spur.position.set(-0.012, 0.021, 0); spur.rotation.z = 0.25; hammer.add(spur);
+    const muzzle = new THREE.Object3D(); muzzle.position.set(0.192, 0.034, 0); g.add(muzzle);
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.0052, 16), chamberMat);
+    hole.position.set(0.1918, 0.034, 0); hole.rotation.y = Math.PI / 2; g.add(hole);
     const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex(), color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
     flash.scale.set(0.3, 0.3, 1); muzzle.add(flash);
     const flashLight = new THREE.PointLight(0xffb060, 0, 5, 2); muzzle.add(flashLight);
@@ -569,10 +618,30 @@ function build3D() {
     const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTex([[0, 'rgba(255,60,60,1)'], [0.3, 'rgba(255,30,30,.6)'], [1, 'rgba(255,0,0,0)']]), color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     dot.scale.set(0.05, 0.05, 1); dot.visible = false; scene.add(dot);
     return {
-      g, hammer, muzzle, flash, flashLight, fist, laser, dot,
+      g, hammer, muzzle, flash, flashLight, fist, laser, dot, drum, metalCanvas, metalTex, gripC, gripT,
       pos: v3(0, TABLE_Y + 0.016, 0), quat: new THREE.Quaternion(), holder: null, slideFrom: null,
-      target: v3(0, TABLE_Y + 0.016, 0), yaw: 0.4, tyaw: 0.4, flashT: 0, hammerVal: 0, dropped: false
+      target: v3(0, TABLE_Y + 0.016, 0), yaw: 0.4, tyaw: 0.4, flashT: 0, hammerVal: 0, dropped: false,
+      drumAng: 0, drumTarget: 0, drumSpeed: 14, kick: 0, bloody: false
     };
+  }
+  // the cylinder turns: one chamber after a pull, many when it is spun
+  function turnDrum(chambers, sec) {
+    gun.drumTarget += chambers * Math.PI * 2 / 7;
+    gun.drumSpeed = sec ? 3.2 / sec : 14;
+  }
+  // blood on the gun: the barrel was in a mouth, or close enough to a face
+  function bloodyGun(heavy) {
+    const g = gun.metalCanvas.getContext('2d'), gg = gun.gripC.getContext('2d');
+    for (let i = 0; i < (heavy ? 16 : 7); i++) splat(g, rand(0, 512), rand(0, 256), rand(4, heavy ? 16 : 9), `rgba(${rand(70, 110) | 0},4,8,${rand(0.6, 0.95)})`);
+    for (let i = 0; i < (heavy ? 6 : 2); i++) drip(g, rand(0, 512), rand(0, 120), rand(40, 120), rand(2, 5), 'rgba(80,4,8,.9)');
+    for (let i = 0; i < (heavy ? 6 : 2); i++) splat(gg, rand(0, 256), rand(0, 256), rand(4, 10), `rgba(${rand(60, 90) | 0},4,6,.85)`);
+    gun.metalTex.needsUpdate = true; gun.gripT.needsUpdate = true; gun.bloody = true;
+  }
+  function cleanGun() {
+    if (!gun.bloody) return;
+    const c = gunMetalCanvas(), cg = gripCanvas();
+    gun.metalCanvas.getContext('2d').drawImage(c, 0, 0); gun.gripC.getContext('2d').drawImage(cg, 0, 0);
+    gun.metalTex.needsUpdate = true; gun.gripT.needsUpdate = true; gun.bloody = false;
   }
   function flashTex() {
     const [c, g] = cnv(256, 256);
@@ -1489,6 +1558,7 @@ function build3D() {
   function holdProgress(id, p) { const f = figs.get(id); if (f) { f.hold = p; f.holdTarget = p; f.holdRamp = 0; } }
   function pull(id) { const f = figs.get(id); if (f) { f.holdTarget = 1; f.holdRamp = 120; } }
   function click(shooterId, targetId) {
+    turnDrum(1);
     for (const id of [shooterId, targetId]) { const f = figs.get(id); if (f) { f.shut = 0.45; f.hold = 0; f.holdTarget = 0; f.snap.add(v3(0, 0, -0.05)); } }
     if (shooterId === ME || targetId === ME) shake = Math.max(shake, 0.35);
     flicker = 0.35;
@@ -1500,7 +1570,7 @@ function build3D() {
   function bang(shooterId, victimId) {
     const v = figs.get(victimId), sh = figs.get(shooterId) || v;
     if (sh) { sh.hold = 0; sh.holdTarget = 0; }
-    gun.flashT = 1;
+    gun.flashT = 1; gun.kick = 1; turnDrum(1);
     const at = muzzleWorld(), dir = muzzleDir();
     smokeAt(at, 14);
     for (let i = 0; i < 24; i++) fire.add(spark(at, dir));
@@ -1518,6 +1588,12 @@ function build3D() {
     startSoak(v, selfShot);
     for (const f of figs.values()) if (f.crow) f.crow.userData.flap = 1.4;
     v.snapV = (v.snapV || v3()).copy(dir).multiplyScalar(7);
+    // the barrel was in a mouth, or close enough to a face: the gun comes away bloody
+    if (selfShot || (sh && sh.headWorld().distanceTo(head) < 1.25)) bloodyGun(selfShot);
+    // sitting close, it reaches your face too
+    if (ME && figs.get(ME) && !v.isMe && !mirrorOn) { const d = camera.position.distanceTo(head); if (d < 1.8) spatterLens(head, Math.max(0.3, 1.5 - d * 0.7)); }
+    // the chair goes back; what stood on the table goes over
+    knockProps(v, dir);
     kill(v, false);
     if (victimId === ME) camState.deadT = 0;
     if (window.SFX && SFX.splat) setTimeout(() => SFX.splat(), 90);
@@ -1539,6 +1615,12 @@ function build3D() {
     if (f.paperU) f.paperU.uBurn.value = 0;
     if (f.ash) f.ash.visible = false;
     f.burned = false;
+    if (f.props) {
+      const P = f.props;
+      if (P.fall) { for (const o of P.fall.objs) { o.m.position.copy(o.spot); o.m.quaternion.identity(); } if (P.bottle) P.bottle.rotation.y = P.byaw || 0; P.fall = null; }
+      if (P.spill) { f.root.remove(P.spill); P.spill.geometry.dispose(); P.spill.material.alphaMap.dispose(); P.spill.material.dispose(); P.spill = null; }
+      if (P.glass) { P.glassLevel = rand(0, 0.6); P.bottleLevel = rand(0.35, 0.9); }
+    }
     if (f.isMe) camState.deadT = -1;
   }
 
@@ -1556,10 +1638,10 @@ function build3D() {
     for (const f of figs.values()) revive(f);
     drops.length = 0; fire.list.length = 0; smoke.list.length = 0;
     decalCount = 0; decals.count = 0;
-    for (const m of splatMeshes) { m.count = 0; m.instanceMatrix.needsUpdate = true; }
+    for (const m of [...splatMeshes, ...floorSplats]) { m.count = 0; m.instanceMatrix.needsUpdate = true; }
     for (const l of fireLights) { l.intensity = 0; l.userData.busy = false; }
     burns.length = 0;
-    release(); gun.dropped = false;
+    release(); gun.dropped = false; cleanGun();
     camState.deadT = -1;
   }
 
@@ -1590,7 +1672,7 @@ function build3D() {
   /* ======================= blood, fire, smoke ======================= */
   const drops = [];
   let dropMesh = null;
-  const splatMeshes = [];
+  const splatMeshes = [], floorSplats = [];
   // your own blood on your eyes: painted once per death, shown through the last pass
   let lensCanvas = null, lensTex = null, lensDrips = [];
   function paintLens() {
@@ -1598,7 +1680,7 @@ function build3D() {
     const g = lensCanvas.getContext('2d');
     g.clearRect(0, 0, 512, 512);
     g.filter = 'blur(1.2px)';
-    lensDrips = [];
+    lensDrips = []; lensFade = 0;
     const side = Math.random() < 0.5 ? 1 : -1;
     for (let i = 0; i < 5; i++) {
       const x = 256 + side * rand(30, 250), y = rand(30, 360), r = rand(9, 30), a0 = rand(0, Math.PI * 2);
@@ -1626,6 +1708,29 @@ function build3D() {
     g.filter = 'none';
     lensTex.needsUpdate = true;
   }
+  // somebody else's blood on your face: it runs, then you blink it away
+  let lensFade = 0;
+  function spatterLens(from, amount) {
+    if (!lensCanvas) { lensCanvas = cnv(512, 512)[0]; lensTex = new THREE.CanvasTexture(lensCanvas); if (fxPass) fxPass.uniforms.tLens.value = lensTex; }
+    const g = lensCanvas.getContext('2d');
+    if (lensFade < 0.05) { g.clearRect(0, 0, 512, 512); lensDrips = []; }
+    const p = from.clone().project(camera);
+    const cx = Math.max(40, Math.min(472, (p.x + 1) / 2 * 512)), cy = Math.max(40, Math.min(472, (1 - p.y) / 2 * 512));
+    g.filter = 'blur(0.8px)';
+    for (let k = 0; k < 220 * amount; k++) {
+      const a = rand(0, Math.PI * 2), d = Math.pow(Math.random(), 0.7) * 260 * amount, r = rand(0.5, 3.2) * (1 - d / 300) + 0.4;
+      g.fillStyle = `rgba(${rand(110, 170) | 0},0,0,${rand(0.4, 0.95)})`;
+      g.beginPath(); g.arc(cx + Math.cos(a) * d * 1.2, cy + Math.sin(a) * d * 0.8, r, 0, Math.PI * 2); g.fill();
+    }
+    for (let k = 0; k < 4 * amount; k++) {
+      const x = cx + rand(-120, 120) * amount, y = cy + rand(-80, 80) * amount, r = rand(6, 16) * amount;
+      g.fillStyle = `rgba(${rand(110, 150) | 0},0,0,.92)`; g.beginPath(); g.ellipse(x, y, r * rand(0.8, 1.5), r, rand(0, 3), 0, Math.PI * 2); g.fill();
+      if (r > 8) lensDrips.push({ x, y: y + r * 0.4, len: 0, max: rand(50, 180), w: rand(2, 3.6), sp: rand(60, 140) });
+    }
+    g.filter = 'none';
+    lensTex.needsUpdate = true;
+    lensFade = 1;
+  }
   // the drips run down while you fall
   function stepLens(dt) {
     if (!lensDrips.length) return;
@@ -1648,7 +1753,7 @@ function build3D() {
     for (let i = 0; i < n; i++) {
       const cone = Math.random() < 0.82 ? 0.45 : 1.2;
       const d = dir.clone().add(v3(rand(-cone, cone), rand(-cone * 0.5, cone), rand(-cone, cone))).normalize();
-      const sp = rand(1.2, 6.5) * (Math.random() < 0.15 ? 0.4 : 1);
+      const sp = rand(0.9, 4.4) * (Math.random() < 0.15 ? 0.4 : 1);
       drops.push({ x: at.x, y: at.y, z: at.z, vx: d.x * sp, vy: d.y * sp + rand(0, 1.0), vz: d.z * sp, t: 0, r: Math.random() < 0.8 ? rand(0.002, 0.006) : rand(0.007, 0.013) });
     }
     // a fine red mist hangs where the head was
@@ -1687,9 +1792,10 @@ function build3D() {
   const _m4 = new THREE.Matrix4(), _q4 = new THREE.Quaternion(), _s3 = v3(), _p3 = v3(), _d3 = v3(), _zAxis = v3(0, 0, 1);
   // a drop lands: a splatter whose tails point the way it was flying
   function splatAt(x, y, z, vx, vz, r) {
-    const m = splatMeshes[(Math.random() * splatMeshes.length) | 0];
+    const set = y > 0.1 ? splatMeshes : floorSplats;
+    const m = set[(Math.random() * set.length) | 0];
     if (!m || m.count >= m.instanceMatrix.count) return;
-    const hs = Math.hypot(vx, vz), size = r * rand(4.5, 9) * (y > 0.1 ? 1 : 1.4);
+    const hs = Math.hypot(vx, vz), size = r * rand(4.5, 9);
     _q4.setFromAxisAngle(UP, Math.atan2(-vz, vx)).multiply(new THREE.Quaternion().setFromAxisAngle(v3(1, 0, 0), -Math.PI / 2));
     _m4.compose(_p3.set(x, y + 0.0012 + m.count * 0.0000015, z), _q4, _s3.set(size * (1 + Math.min(1.5, hs * 0.25)), size, 1));
     m.setMatrixAt(m.count++, _m4);
@@ -1849,7 +1955,9 @@ function build3D() {
   }
 
   function stepFX(dt) {
-    stepDrops(dt);
+    // drops fall in real time even when the frames come slowly (a weak laptop must not see blood hang in the air)
+    let left = Math.min(0.3, realDt);
+    while (left > 1e-4) { const h = Math.min(0.05, left); stepDrops(h); left -= h; }
     const drift = (p, dt) => {
       const k = Math.exp(-(p.drag || 0) * dt);
       p.vx *= k; p.vy *= k; p.vz *= k; p.vy += (p.rise || 0) * dt;
@@ -2114,10 +2222,58 @@ function build3D() {
     return { pos, q, curl, tilt: A.tilt || 0 };
   }
 
+  // a body hits the table: the bottle and the glass go over, the vodka runs out
+  function knockProps(f, dir) {
+    f.chairKick = 1;
+    const P = f.props;
+    if (!P || P.fall) return;
+    const away = f.root.worldToLocal(f.root.position.clone().add(v3(dir.x, 0, dir.z).normalize())).normalize();
+    const objs = [];
+    const add = (m, r, h, t0) => {
+      if (!m) return;
+      const d = away.clone().add(v3(rand(-0.5, 0.5), 0, rand(-0.5, 0.5))).setY(0).normalize();
+      objs.push({ m, r, h, t0, dur: rand(0.28, 0.4), d, axis: new THREE.Vector3().crossVectors(UP, d).normalize(), spot: P.spots[m.uuid].clone(), roll: 0 });
+    };
+    add(P.bottle, 0.039, 0.31, rand(0.25, 0.5));
+    add(P.glass, 0.026, 0.06, rand(0.15, 0.35));
+    if (!objs.length) return;
+    P.fall = { t: 0, objs };
+    if (P.bottle && P.bottleLevel > 0.05) {
+      P.spill = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshPhysicalMaterial({ color: 0x8a9aa0, roughness: 0.02, transparent: true, opacity: 0.35, clearcoat: 1, envMapIntensity: 1.6, alphaMap: blobTex(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+      P.spill.rotation.x = -Math.PI / 2; P.spill.scale.setScalar(0.001); f.root.add(P.spill);
+    }
+  }
   // the liquid levels, the ember, the thread of smoke
   function stepProps(f, dt, now) {
     const P = f.props;
+    f.chairKick = Math.max(0, (f.chairKick || 0) - dt * 2.5);
+    const back = f.dead ? 0.085 : 0;
+    f.chairBack = ease(f.chairBack || 0, back, f.chairKick > 0 ? 14 : 3, dt);
+    f.chair.position.z = -f.chairBack; f.chair.rotation.x = -f.chairBack * 0.9;
     if (!P) return;
+    if (P.fall) {
+      P.fall.t += dt;
+      for (const o of P.fall.objs) {
+        const k = Math.max(0, Math.min(1, (P.fall.t - o.t0) / o.dur));
+        let ang = k * k * Math.PI / 2;
+        if (k >= 1) { o.after = (o.after || 0) + dt; ang = Math.PI / 2 - Math.abs(Math.sin(o.after * 18)) * Math.exp(-o.after * 9) * 0.25; }
+        const q = new THREE.Quaternion().setFromAxisAngle(o.axis, ang);
+        const e = o.d.clone().multiplyScalar(o.r);
+        o.m.position.copy(o.spot).add(e).sub(e.clone().applyQuaternion(q));
+        if (o.after) { o.roll = Math.min(0.06, o.roll + dt * 0.05 * Math.exp(-o.after)); o.m.position.addScaledVector(o.axis, o.roll); }
+        o.m.quaternion.copy(q);
+        if (k >= 1 && !o.hit) { o.hit = true; if (window.SFX && SFX.glassDown) SFX.glassDown(o.m === P.bottle ? 0.7 : 0.4); }
+      }
+      if (P.spill) {
+        const b = P.fall.objs.find(o => o.m === P.bottle);
+        if (b && b.after) {
+          const k = Math.min(1, b.after / 4);
+          P.spill.position.copy(b.spot).addScaledVector(b.d, 0.24 + k * 0.05).setY(TABLE_Y + 0.0018);
+          P.spill.scale.set(0.02 + k * 0.13, 0.02 + k * 0.09, 1);
+          P.bottleLevel = Math.max(0, P.bottleLevel - dt * 0.15);
+        }
+      }
+    }
     if (P.glassLiq) {
       const h = 0.05 * P.glassLevel;
       P.glassLiq.visible = P.glassLevel > 0.02; P.glassLiq.scale.y = Math.max(1e-4, h); P.glassLiq.position.y = 0.011 + h / 2;
@@ -2396,8 +2552,10 @@ function build3D() {
     if (h) {
       const hand = h.arms[0].H || h.arms[0].hand;
       const q = basisQuat(h.gunAxis, h.gunUp || UP);
+      // the recoil throws the muzzle up and the gun back into the hand
+      if (gun.kick > 0) q.multiply(new THREE.Quaternion().setFromAxisAngle(v3(0, 0, 1), gun.kick * gun.kick * 0.55));
       const grip = v3(-0.02, -0.032, 0).applyQuaternion(q);
-      gun.g.position.copy(hand).sub(grip);
+      gun.g.position.copy(hand).sub(grip).addScaledVector(h.gunAxis, -gun.kick * gun.kick * 0.035);
       gun.g.quaternion.copy(q);
       gun.hammerVal = h.hold;
     } else {
@@ -2408,6 +2566,9 @@ function build3D() {
       gun.hammerVal = ease(gun.hammerVal, 0, 10, dt);
     }
     gun.hammer.rotation.z = gun.hammerVal * 0.9;
+    gun.drumAng = ease(gun.drumAng, gun.drumTarget, gun.drumSpeed, dt);
+    gun.drum.rotation.x = gun.drumAng;
+    gun.kick = Math.max(0, gun.kick - dt * 5);
     // the laser, when the gun points at somebody else
     const aiming = h && aimF && aimF !== h && live;
     gun.laser.visible = gun.dot.visible = !!aiming;
@@ -2658,10 +2819,11 @@ function build3D() {
       }`
   };
 
-  let last = performance.now();
+  let last = performance.now(), realDt = 0;
   function loop(now) {
     requestAnimationFrame(loop);
     const dt = Math.min(0.1, (now - last) / 1000);
+    realDt = Math.max(0, (now - last) / 1000);
     last = now;
     if (!host || !host.offsetParent) return;
     if (attract) stepAttract(dt);
@@ -2693,7 +2855,8 @@ function build3D() {
     const targeted = S && meF && S.aimId === ME && S.turnId !== ME && (S.phase === 'turn' || S.phase === 'suspense');
     fxPass.uniforms.uTime.value = now / 1000;
     fxPass.uniforms.uAb.value = aberr * 1.2 + (meF ? meF.hold * 0.3 : 0);
-    fxPass.uniforms.uLens.value = camState.deadT >= 0 && lensTex ? Math.min(1, camState.deadT * 10) : 0;
+    lensFade = Math.max(0, lensFade - dt * (lensFade > 0.6 ? 0.06 : 0.18));
+    fxPass.uniforms.uLens.value = camState.deadT >= 0 && lensTex ? Math.min(1, camState.deadT * 10) : lensTex ? Math.min(1, lensFade * 1.4) * 0.85 : 0;
     if (fxPass.uniforms.uLens.value > 0) stepLens(dt);
     fxPass.uniforms.uRed.value = ease(fxPass.uniforms.uRed.value, targeted ? 0.35 : meF && meF.dead ? 0.6 : 0, 3, dt);
     fxPass.uniforms.uVig.value = 0.25 + danger * 0.35 + (meF ? meF.hold * 0.4 : 0);
@@ -2747,6 +2910,11 @@ function build3D() {
       const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x50030c, roughness: 0.1, metalness: 0, envMapIntensity: 1.2, transparent: true, alphaMap: splatTex(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 400);
       m.count = 0; m.frustumCulled = false; scene.add(m); splatMeshes.push(m);
     }
+    // on the floor it soaks into the dust: dark and dull
+    for (let i = 0; i < 2; i++) {
+      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x220106, roughness: 0.75, metalness: 0, envMapIntensity: 0.2, transparent: true, alphaMap: splatTex(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 400);
+      m.count = 0; m.frustumCulled = false; scene.add(m); floorSplats.push(m);
+    }
     // dust turning slowly in the light
     dust = new Particles(420, true, soft);
     for (let i = 0; i < 420; i++) {
@@ -2799,6 +2967,11 @@ function build3D() {
     habit: id => { const f = figs.get(id); return f ? f.habit : null; },
     mirror: on => { mirrorOn = !!on; },
     attract: (el, map) => setAttract(el, map),
+    spin: sec => turnDrum(14 + ((Math.random() * 7) | 0), sec),
+    splatInfo: () => ({ table: splatMeshes.map(m => m.count), floor: floorSplats.map(m => m.count), decals: decals.count, drops: drops.length,
+      sample: floorSplats.flatMap(m => Array.from({ length: Math.min(3, m.count) }, (_, i) => { const mm = new THREE.Matrix4(); m.getMatrixAt(i, mm); return new THREE.Vector3().setFromMatrixPosition(mm).toArray().map(v => +v.toFixed(2)); })),
+      tsample: splatMeshes.flatMap(m => Array.from({ length: Math.min(2, m.count) }, (_, i) => { const mm = new THREE.Matrix4(); m.getMatrixAt(i, mm); return new THREE.Vector3().setFromMatrixPosition(mm).toArray().map(v => +v.toFixed(2)); })) }),
+    gunInfo: () => ({ drum: +gun.drumAng.toFixed(2), target: +gun.drumTarget.toFixed(2), bloody: gun.bloody, kick: gun.kick }),
     looks: () => LOOKS.slice(),
     burnAlone: (...a) => Flat.burnAlone(...a),
     mood: d => { danger = d; },

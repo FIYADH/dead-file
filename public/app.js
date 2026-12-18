@@ -830,6 +830,7 @@
         cylDraw(true);
         cyl.api.rotate(cyl.pos, d, 'cubic-bezier(.12,.62,.18,1)');
         SFX.spin(d / 1000, 18);
+        if (Scene.spin) Scene.spin(d / 1000);
         setTimeout(() => cylDraw(), d);
         if (e.id === ME) spinLock = Date.now() + d;
         addLog(`${e.id === ME ? 'you spin' : nm + ' spins'} the cylinder. back to ${oddsText()}.`);
@@ -918,6 +919,7 @@
       cylDraw(true);
       cyl.api.rotate(cyl.pos, spinMs, 'cubic-bezier(.15,.6,.2,1)');
       SFX.spin(spinMs / 1000, 18);
+      if (Scene.spin) Scene.spin(spinMs / 1000);
       setTimeout(() => cylDraw(), spinMs);
       addLog(`the cylinder spins. seal ${e.seal.slice(0, 10)}.`);
     }, lead);
