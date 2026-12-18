@@ -1406,7 +1406,8 @@ function build3D() {
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0158, 0.0158, 0.02, 16), new THREE.MeshStandardMaterial({ color: 0x8a8a86, metalness: 1, roughness: 0.35 }));
       cap.position.y = 0.3; bottle.add(cap);
       for (const m of [bm, label, cap]) m.castShadow = true;
-      P.bottle = put(bottle, me ? 0.5 : 0.36, me ? 0.5 : 0.6); P.bottleLiq = bl; P.bottleLevel = rand(0.35, 0.9); P.cap = cap;
+      // every prop stays inside the table's edge (radius 0.78 from the middle)
+      P.bottle = put(bottle, me ? 0.46 : 0.36, me ? 0.57 : 0.6); P.bottleLiq = bl; P.bottleLevel = rand(0.35, 0.9); P.cap = cap;
       P.byaw = bottle.rotation.y = rand(0, 6.3);
     }
     if (hab === 'smoke' || hab === 'both') {
@@ -1423,7 +1424,7 @@ function build3D() {
       P.tray = put(tray, me ? -0.4 : -0.3, me ? 0.55 : 0.55);
       const pack = new THREE.Mesh(new RoundedBoxGeometry(0.056, 0.022, 0.088, 2, 0.004), new THREE.MeshStandardMaterial({ map: tex(packCanvas()), roughness: 0.6 }));
       pack.castShadow = true;
-      P.pack = put(pack, me ? -0.5 : -0.38, me ? 0.46 : 0.47); pack.position.y += 0.011; pack.rotation.y = rand(-0.6, 0.6);
+      P.pack = put(pack, me ? -0.46 : -0.36, me ? 0.6 : 0.52); pack.position.y += 0.011; pack.rotation.y = rand(-0.6, 0.6);
       // the one being smoked lives between two fingers of the free hand
       if (!P.trayOnly) {
         P.cig = makeCig();
@@ -1570,8 +1571,15 @@ function build3D() {
   function muzzleWorld() { return gun.muzzle.getWorldPosition(v3()); }
   function muzzleDir() { const a = gun.muzzle.getWorldPosition(v3()), b = gun.g.localToWorld(v3(0.1, 0.034, 0)); return a.sub(b).normalize(); }
 
-  function bang(shooterId, victimId) {
+  // the same shot looks the same at every table: its choices come from the seal, not from each screen's dice
+  function seeded(str) {
+    let h = 1779033703 ^ String(str).length;
+    for (const c of String(str)) { h = Math.imul(h ^ c.charCodeAt(0), 3432918353); h = (h << 13) | (h >>> 19); }
+    return () => { h = Math.imul(h ^ (h >>> 16), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+  }
+  function bang(shooterId, victimId, seed) {
     const v = figs.get(victimId), sh = figs.get(shooterId) || v;
+    const roll = seeded(seed || Math.random());
     if (sh) { sh.hold = 0; sh.holdTarget = 0; }
     gun.flashT = 1; gun.kick = 1; turnDrum(1);
     const at = muzzleWorld(), dir = muzzleDir();
@@ -1599,9 +1607,9 @@ function build3D() {
     for (const o of figs.values()) {
       if (o === v || o.isMe || o.dead) continue;
       if (o === sh && !selfShot) {
-        if (Math.random() < 0.5) { o.laughT = 2.6; setTimeout(() => { voice(o, 'laugh'); say(o, Math.random() < 0.5 ? '(laughing)' : 'hahaha', 'soft'); }, 700); }
+        if (roll() < 0.5) { o.laughT = 2.6; setTimeout(() => { voice(o, 'laugh'); say(o, Math.random() < 0.5 ? '(laughing)' : 'hahaha', 'soft'); }, 700); }
         else o.shock = rand(2.5, 3.5);
-      } else if (Math.random() < 0.75) o.shock = rand(2.2, 4.2);
+      } else if (roll() < 0.75) o.shock = 2.2 + roll() * 2;
     }
     // the ones sitting close wear some of it
     for (const o of figs.values()) {
@@ -1612,7 +1620,7 @@ function build3D() {
     // the chair goes back; what stood on the table goes over
     knockProps(v, dir);
     // most fall forward onto the table; some are thrown back, chair and all, onto the floor
-    v.fall = !v.isMe && !reduced && (forceFall ? forceFall === 'back' : Math.random() < (selfShot ? 0.25 : 0.4)) ? 'back' : 'table';
+    v.fall = !v.isMe && !reduced && (forceFall ? forceFall === 'back' : roll() < (selfShot ? 0.25 : 0.4)) ? 'back' : 'table';
     kill(v, false);
     if (victimId === ME) camState.deadT = 0;
     if (window.SFX && SFX.splat) setTimeout(() => SFX.splat(), 90);
@@ -2101,13 +2109,15 @@ function build3D() {
 
   // someone just looked down the barrel
   function onTargeted(f, shock) {
-    f.panic = shock ? (Math.random() < 0.7 ? 1 : 2) : Math.floor(rand(0, 3));
-    f.away = Math.random() < 0.5 ? -1 : 1;
+    // how they break is the same on every screen at the table
+    const r = seeded(`${S && S.gun ? S.gun.seal + S.gun.pulls : ''}|${f.id}|${S ? S.turnId : ''}|${shock ? 's' : 'a'}`);
+    f.panic = shock ? (r() < 0.7 ? 1 : 2) : Math.floor(r() * 3);
+    f.away = r() < 0.5 ? -1 : 1;
     f.sobT = rand(1.2, 2.2); f.pleadT = rand(2.4, 4); f.noT = 0.9;
     f.heave = 1;
     if (f.act) endAct(f);
     voice(f, 'gasp');
-    say(f, LINES.gasp[(Math.random() * LINES.gasp.length) | 0]);
+    say(f, LINES.gasp[(r() * LINES.gasp.length) | 0]);
   }
   function stepFear(f, dt) {
     if (f.fear < 0.5 || f.dead) return;
@@ -2203,7 +2213,8 @@ function build3D() {
           } else if (A.pourStream) A.pourStream.visible = false;
         } else { A.hold = null; if (A.grabbed && !A.down) { A.down = true; endAct(f); f.act = A; if (window.SFX && SFX.glassDown) SFX.glassDown(0.5); } }
       } else {
-        const lip = mouth.clone().addScaledVector(face, fp ? 0.07 : 0.045).add(v3(0, -0.035, 0)).sub(off);
+        // in first person the glass comes up into view, low in front of your eyes
+        const lip = (fp ? camera.position.clone().addScaledVector(cam.F, 0.17).addScaledVector(cam.U, -0.04) : mouth.clone().addScaledVector(face, 0.045).add(v3(0, -0.035, 0))).sub(off);
         end = 3.7;
         if (t < 0.7) { pos = lerpV(rest, atObj, t / 0.7); curl = 0.2 + t; }
         else if (t < 1.5) { pos = lerpV(atObj, lip, (t - 0.7) / 0.8); curl = 0.8; }
@@ -2219,7 +2230,7 @@ function build3D() {
         } else { A.hold = null; if (A.grabbed && !A.down) { A.down = true; endAct(f); f.act = A; if (window.SFX && SFX.glassDown) SFX.glassDown(fp ? 0.8 : 0.45); } }
       }
     } else if (A.kind === 'smoke') {
-      const lip = mouth.clone().addScaledVector(face, fp ? 0.075 : 0.1).add(v3(0, -0.01, 0));
+      const lip = fp ? camera.position.clone().addScaledVector(cam.F, 0.2).addScaledVector(cam.U, -0.045).addScaledVector(cam.R, -0.03) : mouth.clone().addScaledVector(face, 0.1).add(v3(0, -0.01, 0));
       const toMouth = mouth.clone().sub(lip).normalize();
       const qm = handBasis(toMouth, UP);
       end = 4.8;
@@ -2776,8 +2787,11 @@ function build3D() {
       if (watch) look.lerp(watch, 0.45);
       if (hf === meF && (!aimF || aimF === meF) && S && (S.phase === 'turn' || S.phase === 'suspense')) look.lerp(pos.clone().addScaledVector(out, -0.4).add(v3(0, -0.3, 0)), 0.6);
     } else {
-      pos = v3(0, 1.85, 2.45);
-      look = v3(0, TABLE_Y, 0);
+      // a witness walks slowly round the table, and leans in toward whoever holds the gun
+      const t = performance.now() / 1000, a = reduced ? 0 : t * 0.025;
+      pos = v3(Math.sin(a) * 2.45, 1.8, Math.cos(a) * 2.45);
+      look = v3(0, TABLE_Y + 0.1, 0);
+      if (hf) { look.lerp(hf.headWorld(), 0.35); pos.lerp(hf.headWorld().multiplyScalar(-1).setY(1.7), 0.15); }
     }
     camState.look = camState.look ? easeV(camState.look, look, 3, dt) : look.clone();
     camState.pos = camState.pos ? easeV(camState.pos, pos, 6, dt) : pos.clone();

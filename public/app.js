@@ -799,7 +799,7 @@
         bangId = e.id;
         bangAt = performance.now();
         killedBy[e.id] = e.by;
-        Scene.bang(e.by || e.id, e.id);
+        Scene.bang(e.by || e.id, e.id, e.nonce || e.seal);
         setTimeout(() => { if (bangId === e.id) render(); }, 3300);
         cyl.api.hammer(0, 40);
         SFX.bang();
