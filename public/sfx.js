@@ -3,6 +3,26 @@
 window.SFX = (() => {
   let ctx = null, comp, muffle, out, verb, verbGain, noiseBuf, drone = null, tens = null;
   let muted = localStorage.getItem('df_mute') === '1';
+  // what the player sets: everything, the gun and the table's noises, the people, the room itself, the narrator
+  const VOL_KEY = 'df_vol';
+  const vol = Object.assign({ master: 0.9, fx: 1, voice: 1, room: 1, narrator: 1 }, (() => { try { return JSON.parse(localStorage.getItem(VOL_KEY)) || {}; } catch { return {}; } })());
+  let fxBus, voiceBus, roomBus;
+  const busNode = b => (b === 'voice' ? voiceBus : b === 'room' ? roomBus : fxBus);
+  const busVol = b => (b === 'voice' ? vol.voice : b === 'room' ? vol.room : vol.fx);
+  function applyVolumes() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    out.gain.setTargetAtTime(muted ? 0 : vol.master, t, 0.05);
+    fxBus.gain.setTargetAtTime(vol.fx, t, 0.05);
+    voiceBus.gain.setTargetAtTime(vol.voice, t, 0.05);
+    roomBus.gain.setTargetAtTime(vol.room, t, 0.05);
+  }
+  function setVolume(k, v) {
+    if (!(k in vol)) return;
+    vol[k] = Math.max(0, Math.min(1, Number(v) || 0));
+    localStorage.setItem(VOL_KEY, JSON.stringify(vol));
+    applyVolumes();
+  }
   let bpm = 0, heartGain = 0.5, heartTimer = null;
   const beatListeners = [];
 
@@ -17,8 +37,11 @@ window.SFX = (() => {
     muffle = ctx.createBiquadFilter();
     muffle.type = 'lowpass'; muffle.frequency.value = 18000; muffle.Q.value = 0.4;
     out = ctx.createGain();
-    out.gain.value = muted ? 0 : 0.9;
+    out.gain.value = muted ? 0 : vol.master;
     muffle.connect(comp); comp.connect(out); out.connect(ctx.destination);
+    fxBus = ctx.createGain(); voiceBus = ctx.createGain(); roomBus = ctx.createGain();
+    for (const b of [fxBus, voiceBus, roomBus]) b.connect(muffle);
+    applyVolumes();
 
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -50,7 +73,7 @@ window.SFX = (() => {
     g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
   }
 
-  function noise({ t = now(), dur = 0.1, type = 'bandpass', f = 3000, f2 = null, q = 1, peak = 0.5, a = 0.002, wet = 0, dest = null }) {
+  function noise({ t = now(), dur = 0.1, type = 'bandpass', f = 3000, f2 = null, q = 1, peak = 0.5, a = 0.002, wet = 0, dest = null, bus = 'fx' }) {
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf; src.loop = true;
     const fl = ctx.createBiquadFilter();
@@ -59,21 +82,21 @@ window.SFX = (() => {
     if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + a + dur);
     const g = ctx.createGain();
     shape(g, t, a, peak, dur);
-    src.connect(fl); fl.connect(g); g.connect(dest || muffle);
-    if (wet) { const w = ctx.createGain(); w.gain.value = wet; g.connect(w); w.connect(verb); }
+    src.connect(fl); fl.connect(g); g.connect(dest || busNode(bus));
+    if (wet) { const w = ctx.createGain(); w.gain.value = wet * busVol(bus); g.connect(w); w.connect(verb); }
     src.start(t, Math.random() * 1.5);
     src.stop(t + a + dur + 0.05);
   }
 
-  function tone({ t = now(), f = 440, f2 = null, dur = 0.2, type = 'sine', peak = 0.3, a = 0.004, wet = 0, dest = null }) {
+  function tone({ t = now(), f = 440, f2 = null, dur = 0.2, type = 'sine', peak = 0.3, a = 0.004, wet = 0, dest = null, bus = 'fx' }) {
     const o = ctx.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(f, t);
     if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + a + dur);
     const g = ctx.createGain();
     shape(g, t, a, peak, dur);
-    o.connect(g); g.connect(dest || muffle);
-    if (wet) { const w = ctx.createGain(); w.gain.value = wet; g.connect(w); w.connect(verb); }
+    o.connect(g); g.connect(dest || busNode(bus));
+    if (wet) { const w = ctx.createGain(); w.gain.value = wet * busVol(bus); g.connect(w); w.connect(verb); }
     o.start(t);
     o.stop(t + a + dur + 0.05);
   }
@@ -120,7 +143,7 @@ window.SFX = (() => {
     const af = ctx.createBiquadFilter(); af.type = 'bandpass'; af.frequency.value = 420; af.Q.value = 0.6;
     const ag = ctx.createGain(); ag.gain.value = 0.12;
     air.connect(af); af.connect(ag); ag.connect(g);
-    lp.connect(g); g.connect(muffle);
+    lp.connect(g); g.connect(roomBus);
     [o1, o2, o3, lfo, air].forEach(n => n.start());
     g.gain.setTargetAtTime(level, now(), 2);
     drone = { g };
@@ -172,7 +195,8 @@ window.SFX = (() => {
     g.gain.setValueAtTime(0.0001, t + 0.15);
     g.gain.exponentialRampToValueAtTime(0.06, t + 0.5);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 7);
-    o.connect(g); g.connect(comp);
+    const fxg = ctx.createGain(); fxg.gain.value = vol.fx; // the ringing skips the muffle, but not the effects slider
+    o.connect(g); g.connect(fxg); fxg.connect(comp);
     o.start(t + 0.15); o.stop(t + 7.1);
   }
   // cylinder turning: one click per chamber, slowing down like the drum does
@@ -206,7 +230,7 @@ window.SFX = (() => {
       const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 38;
       const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = 1250;
       const g2 = ctx.createGain(); g2.gain.value = 0.0001;
-      o.connect(g); o2.connect(g2); g.connect(muffle); g2.connect(muffle);
+      o.connect(g); o2.connect(g2); g.connect(fxBus); g2.connect(fxBus);
       o.start(); o2.start();
       tens = { g, g2, o, o2 };
     } else if (!on && tens) {
@@ -253,10 +277,10 @@ window.SFX = (() => {
     if (!ok()) return;
     const t = now();
     const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    const dest = pan || muffle;
-    if (pan) { pan.pan.value = Math.random() * 1.6 - 0.8; pan.connect(muffle); }
-    noise({ t, dur: 0.55, type: 'bandpass', f: 2600, f2: 5200, q: 2.5, peak: 0.12, a: 0.18, wet: 0.6, dest });
-    noise({ t: t + 0.32, dur: 0.4, type: 'bandpass', f: 4800, f2: 2400, q: 3, peak: 0.08, a: 0.1, wet: 0.6, dest });
+    const dest = pan || voiceBus;
+    if (pan) { pan.pan.value = Math.random() * 1.6 - 0.8; pan.connect(voiceBus); }
+    noise({ t, dur: 0.55, type: 'bandpass', f: 2600, f2: 5200, q: 2.5, peak: 0.12, a: 0.18, wet: 0.6, dest, bus: 'voice' });
+    noise({ t: t + 0.32, dur: 0.4, type: 'bandpass', f: 4800, f2: 2400, q: 3, peak: 0.08, a: 0.1, wet: 0.6, dest, bus: 'voice' });
   }
   // something rises behind you
   function haunt() {
@@ -267,12 +291,52 @@ window.SFX = (() => {
     tone({ t, f: 77.8, f2: 74, dur: 2.2, type: 'sawtooth', peak: 0.09, a: 0.6, wet: 0.8 });
     tone({ t: t + 1.4, f: 1900, f2: 1700, dur: 0.9, type: 'sine', peak: 0.03, a: 0.05, wet: 1.0 });
   }
-  // the laser finds someone
-  function aim() {
+  // a small piece of steel striking another: a crack of noise, then a few metal modes ringing out briefly
+  function strike(t, modes, level, wet, dest) {
+    noise({ t, dur: 0.004, type: 'highpass', f: 2500, q: 0.7, peak: level * 0.8, a: 0.0005, wet, dest });
+    for (const [f, d, g] of modes) tone({ t, f: f * (0.98 + Math.random() * 0.04), dur: d, type: 'sine', peak: level * g, a: 0.0008, wet, dest });
+  }
+  // a thumb draws the hammer back: it starts, the cylinder ratchets round a chamber, the hammer locks
+  function revolverCock(level = 0.6, pan = 0) {
     if (!ok()) return;
-    const t = now();
-    tone({ t, f: 2350, dur: 0.06, type: 'sine', peak: 0.07 });
-    tone({ t: t + 0.09, f: 2350, dur: 0.12, type: 'sine', peak: 0.06 });
+    const t = now() + 0.01;
+    const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (pn) { pn.pan.value = Math.max(-1, Math.min(1, pan)); pn.connect(fxBus); }
+    const dest = pn || fxBus;
+    strike(t, [[2150, 0.035, 0.35], [3420, 0.025, 0.25], [5210, 0.018, 0.15]], level * 0.45, 0.2, dest);
+    noise({ t: t + 0.03, dur: 0.12, type: 'bandpass', f: 3800, q: 2.5, peak: level * 0.05, a: 0.02, dest }); // steel sliding on steel
+    strike(t + 0.11, [[3100, 0.02, 0.25], [4700, 0.015, 0.2], [6900, 0.01, 0.12]], level * 0.4, 0.2, dest);
+    strike(t + 0.21, [[1780, 0.06, 0.45], [2890, 0.045, 0.35], [4460, 0.03, 0.25], [7120, 0.02, 0.15]], level, 0.3, dest);
+    tone({ t: t + 0.21, f: 190, f2: 120, dur: 0.05, type: 'sine', peak: level * 0.25, a: 0.001, dest }); // felt through the frame
+  }
+  // the room drops away: a low hit that sinks, strings that should never sound together, a bow dragged over metal
+  function dread(level = 0.5) {
+    if (!ok()) return;
+    const t = now() + 0.02;
+    tone({ t, f: 62, f2: 31, dur: 2.4, type: 'sine', peak: level * 0.9, a: 0.01, wet: 0.5 });
+    noise({ t, dur: 0.5, type: 'lowpass', f: 220, f2: 80, q: 0.8, peak: level * 0.35, a: 0.005, wet: 0.6 });
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.2;
+    lp.frequency.setValueAtTime(240, t); lp.frequency.exponentialRampToValueAtTime(1700, t + 1.6);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(level * 0.07, t + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.4);
+    lp.connect(g); g.connect(fxBus);
+    const w = ctx.createGain(); w.gain.value = 0.7 * vol.fx; g.connect(w); w.connect(verb);
+    for (const f of [98, 103.8, 138.6, 207.7]) { // a minor second and a tritone, a little out of tune
+      const o = ctx.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 0.985, t + 3.4);
+      const v = ctx.createOscillator(); v.frequency.value = 4.5 + Math.random() * 2;
+      const vg = ctx.createGain(); vg.gain.value = f * 0.006;
+      v.connect(vg); vg.connect(o.frequency);
+      o.connect(lp); o.start(t); o.stop(t + 3.5); v.start(t); v.stop(t + 3.5);
+    }
+    noise({ t: t + 0.05, dur: 1.6, type: 'bandpass', f: 2400, f2: 3400, q: 18, peak: level * 0.22, a: 0.5, wet: 0.8 });
+  }
+  // when the barrel finds someone. At you: a ringing in your own ears as well
+  function aim({ atMe = false, back = false, pan = 0 } = {}) {
+    if (!ok()) return;
+    revolverCock(atMe ? 0.7 : 0.5, pan);
+    if (back) return; // pointed back at their own head: only the hammer
+    dread(atMe ? 0.42 : 0.26);
+    if (atMe) tone({ t: now() + 0.25, f: 7200, f2: 6900, dur: 3.2, type: 'sine', peak: 0.018, a: 0.4 });
   }
 
   // the wet part of the shot
@@ -308,10 +372,11 @@ window.SFX = (() => {
 
   /* ---- people: a throat, a vowel, a breath. Nothing recorded. ---- */
   const VOWEL = { o: [460, 820, 2600], u: [340, 720, 2400], a: [720, 1100, 2500], e: [520, 1750, 2500], m: [260, 1000, 2300], h: [600, 1250, 2550] };
-  function utter({ t = now(), dur = 0.5, f0 = 160, f1 = null, v = 'o', v2 = null, breath = 0.3, voiced = 1, vib = 0, vibRate = 5.5, peak = 0.3, a = 0.04, pan = 0, wet = 0.35, muffled = false }) {
+  function utter({ t = now(), dur = 0.5, f0 = 160, f1 = null, v = 'o', v2 = null, breath = 0.3, voiced = 1, vib = 0, vibRate = 5.5, peak = 0.3, a = 0.04, pan = 0, wet = 0.35, muffled = false, bus = 'voice' }) {
     const end = t + a + dur;
     const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    if (pn) { pn.pan.value = Math.max(-1, Math.min(1, pan)); pn.connect(muffle); }
+    const toBus = busNode(bus);
+    if (pn) { pn.pan.value = Math.max(-1, Math.min(1, pan)); pn.connect(toBus); }
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, t);
     env.gain.exponentialRampToValueAtTime(peak, t + a);
@@ -320,8 +385,8 @@ window.SFX = (() => {
     let tail = env;
     // behind a mask the voice comes out dull
     if (muffled) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.7; env.connect(lp); tail = lp; }
-    tail.connect(pn || muffle);
-    if (wet) { const w = ctx.createGain(); w.gain.value = wet; tail.connect(w); w.connect(verb); }
+    tail.connect(pn || toBus);
+    if (wet) { const w = ctx.createGain(); w.gain.value = wet * busVol(bus); tail.connect(w); w.connect(verb); }
     const mix = ctx.createGain();
     const soft = ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 1500; soft.Q.value = 0.4;
     soft.connect(mix);
@@ -330,7 +395,16 @@ window.SFX = (() => {
       o.frequency.setValueAtTime(f0, t);
       if (f1) o.frequency.exponentialRampToValueAtTime(f1, end);
       if (vib) { const l = ctx.createOscillator(); l.frequency.value = vibRate; const lg = ctx.createGain(); lg.gain.value = vib; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(end + 0.05); }
+      // a real throat never holds a note: the pitch flutters and catches, a little at random (jitter)
+      const jit = ctx.createBufferSource(); jit.buffer = noiseBuf; jit.loop = true;
+      const jf = ctx.createBiquadFilter(); jf.type = 'lowpass'; jf.frequency.value = 18;
+      const jg = ctx.createGain(); jg.gain.value = f0 * 0.12;
+      jit.connect(jf); jf.connect(jg); jg.connect(o.frequency); jit.start(t, Math.random()); jit.stop(end + 0.05);
       const vg = ctx.createGain(); vg.gain.value = voiced;
+      const sh = ctx.createBufferSource(); sh.buffer = noiseBuf; sh.loop = true;
+      const sf = ctx.createBiquadFilter(); sf.type = 'lowpass'; sf.frequency.value = 25;
+      const sg = ctx.createGain(); sg.gain.value = voiced * 0.9;
+      sh.connect(sf); sf.connect(sg); sg.connect(vg.gain); sh.start(t, Math.random()); sh.stop(end + 0.05);
       o.connect(vg); vg.connect(soft); o.start(t); o.stop(end + 0.05);
     }
     if (breath > 0) {
@@ -382,7 +456,7 @@ window.SFX = (() => {
     panicTimer = setInterval(() => {
       if (!ok()) return;
       const inhale = k++ % 2 === 0;
-      noise({ dur: inhale ? 0.22 : 0.3, type: 'bandpass', f: inhale ? 1300 : 950, f2: inhale ? 2100 : 600, q: 1.1, peak: inhale ? 0.07 : 0.085, a: 0.05 });
+      noise({ dur: inhale ? 0.22 : 0.3, type: 'bandpass', f: inhale ? 1300 : 950, f2: inhale ? 2100 : 600, q: 1.1, peak: inhale ? 0.07 : 0.085, a: 0.05, bus: 'voice' });
     }, 380);
   }
 
@@ -409,8 +483,9 @@ window.SFX = (() => {
     echoFor(kind);
     if (roomLayer) { const old = roomLayer; old.g.gain.setTargetAtTime(0.0001, now(), 0.6); setTimeout(() => old.nodes.forEach(n => { try { n.stop(); } catch { /* done */ } }), 3000); }
     clearInterval(roomTimer); roomTimer = null; roomLayer = null;
-    const g = ctx.createGain(); g.gain.value = 0.0001; g.connect(muffle);
+    const g = ctx.createGain(); g.gain.value = 0.0001; g.connect(roomBus);
     const nodes = [];
+    const rnoise = o => noise({ ...o, bus: 'room' }), rtone = o => tone({ ...o, bus: 'room' });
     const hum = (f, type, gain, q = 8) => {
       const o = ctx.createOscillator(); o.type = type; o.frequency.value = f;
       const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 2; bp.Q.value = q;
@@ -427,18 +502,18 @@ window.SFX = (() => {
     const every = (a, b, fn) => { const tick = () => { if (roomKind !== kind) return; fn(); roomTimer = setTimeout(tick, (a + Math.random() * (b - a)) * 1000); }; roomTimer = setTimeout(tick, (a + Math.random() * (b - a)) * 1000); };
     if (kind === 'woods') {
       hiss(2600, 0.5, 0.05); hiss(700, 0.6, 0.03, 0.08, 200); // rain on leaves, rain on the table
-      every(4, 11, () => { for (let i = 0; i < 6; i++) noise({ t: now() + Math.random() * 0.8, dur: 0.02, type: 'highpass', f: 2000, q: 1, peak: 0.04 }); }); // a branch drips
-      every(20, 45, () => noise({ dur: 2.5, type: 'lowpass', f: 120, f2: 60, q: 0.7, peak: 0.12, a: 0.3, wet: 1 })); // thunder far away
+      every(4, 11, () => { for (let i = 0; i < 6; i++) rnoise({ t: now() + Math.random() * 0.8, dur: 0.02, type: 'highpass', f: 2000, q: 1, peak: 0.04 }); }); // a branch drips
+      every(20, 45, () => rnoise({ dur: 2.5, type: 'lowpass', f: 120, f2: 60, q: 0.7, peak: 0.12, a: 0.3, wet: 1 })); // thunder far away
     } else if (kind === 'cold') { hum(120, 'sawtooth', 0.05, 12); hum(60, 'sine', 0.06, 2); hiss(5000, 0.7, 0.012); }
-    else if (kind === 'motel') { hiss(3200, 0.6, 0.03); hiss(900, 0.4, 0.02, 0.05, 300); every(9, 22, () => noise({ dur: 3.5, type: 'lowpass', f: 300, f2: 900, q: 0.6, peak: 0.06, a: 1.6, wet: 0.4 })); }
-    else if (kind === 'chapel') { hiss(500, 1.2, 0.06, 0.07, 260); hiss(1400, 2, 0.015, 0.11, 500); every(6, 14, () => { for (let i = 0; i < 5; i++) noise({ t: now() + Math.random() * 0.6, dur: 0.01, type: 'highpass', f: 3500, q: 1, peak: 0.05 }); }); }
+    else if (kind === 'motel') { hiss(3200, 0.6, 0.03); hiss(900, 0.4, 0.02, 0.05, 300); every(9, 22, () => rnoise({ dur: 3.5, type: 'lowpass', f: 300, f2: 900, q: 0.6, peak: 0.06, a: 1.6, wet: 0.4 })); }
+    else if (kind === 'chapel') { hiss(500, 1.2, 0.06, 0.07, 260); hiss(1400, 2, 0.015, 0.11, 500); every(6, 14, () => { for (let i = 0; i < 5; i++) rnoise({ t: now() + Math.random() * 0.6, dur: 0.01, type: 'highpass', f: 3500, q: 1, peak: 0.05 }); }); }
     else if (kind === 'ward') {
       hum(50, 'sawtooth', 0.035, 6);
-      every(10, 25, () => { const f = 90 + Math.random() * 40; utter({ dur: 2.2, f0: f, f1: f * 0.8, v: 'o', v2: 'u', breath: 0.6, vib: 4, peak: 0.035, a: 0.8, wet: 1.2, muffled: true, pan: Math.random() * 2 - 1 }); });
-      every(14, 30, () => { thump(now(), 70, 40, 0.12, 0.3); noise({ dur: 0.4, type: 'bandpass', f: 1800, q: 6, peak: 0.03, wet: 1 }); });
+      every(10, 25, () => { const f = 90 + Math.random() * 40; utter({ dur: 2.2, f0: f, f1: f * 0.8, v: 'o', v2: 'u', breath: 0.6, vib: 4, peak: 0.035, a: 0.8, wet: 1.2, muffled: true, pan: Math.random() * 2 - 1, bus: 'room' }); });
+      every(14, 30, () => { rtone({ f: 70, f2: 40, dur: 0.3, type: 'sine', peak: 0.12, a: 0.01 }); rnoise({ dur: 0.15, type: 'lowpass', f: 150, q: 0.7, peak: 0.036, a: 0.006 }); rnoise({ dur: 0.4, type: 'bandpass', f: 1800, q: 6, peak: 0.03, wet: 1 }); });
     } else {
-      every(3, 8, () => { const f = 1300 + Math.random() * 900; tone({ f, f2: f * 0.55, dur: 0.07, type: 'sine', peak: 0.035, a: 0.002, wet: 0.9 }); });
-      every(18, 40, () => { noise({ dur: 0.5, type: 'bandpass', f: 600, q: 5, peak: 0.05, wet: 1 }); tone({ f: 180, f2: 160, dur: 0.6, type: 'triangle', peak: 0.03, wet: 1 }); });
+      every(3, 8, () => { const f = 1300 + Math.random() * 900; rtone({ f, f2: f * 0.55, dur: 0.07, type: 'sine', peak: 0.035, a: 0.002, wet: 0.9 }); });
+      every(18, 40, () => { rnoise({ dur: 0.5, type: 'bandpass', f: 600, q: 5, peak: 0.05, wet: 1 }); rtone({ f: 180, f2: 160, dur: 0.6, type: 'triangle', peak: 0.03, wet: 1 }); });
     }
     g.gain.setTargetAtTime(1, now(), 1.5);
     roomLayer = { g, nodes };
@@ -485,7 +560,7 @@ window.SFX = (() => {
   function setMuted(v) {
     muted = !!v;
     localStorage.setItem('df_mute', muted ? '1' : '0');
-    if (out) out.gain.setTargetAtTime(muted ? 0 : 0.9, now(), 0.05);
+    if (out) out.gain.setTargetAtTime(muted ? 0 : vol.master, now(), 0.05);
     if (muted) Voice.hush();
   }
 
@@ -493,7 +568,8 @@ window.SFX = (() => {
     unlock, heart, droneOn, onBeat: fn => beatListeners.push(fn),
     cockHalf, cockFull, release, dryFire, bang, spin, advance, clack, tension, tensionLevel,
     tick, key, type, glitch, impact, knock, whisper, haunt, aim, splat, thud, burn, drip,
-    voice, panic, clink, glassDown, pour, gulp, drag, exhale, room,
+    voice, panic, clink, glassDown, pour, gulp, drag, exhale, room, revolverCock, dread,
+    setVolume, volume: k => vol[k], get volumes() { return { ...vol }; },
     setMuted, get muted() { return muted; }
   };
 })();
@@ -516,7 +592,7 @@ window.Voice = (() => {
     if (urgent) synth.cancel();
     const u = new SpeechSynthesisUtterance(text);
     if (voice) u.voice = voice;
-    u.pitch = pitch; u.rate = rate; u.volume = volume;
+    u.pitch = pitch; u.rate = rate; u.volume = Math.max(0, Math.min(1, volume * (window.SFX ? SFX.volume('narrator') * Math.min(1, SFX.volume('master') / 0.9) : 1)));
     synth.speak(u);
   }
   // a taunt from the table: only when the narrator is quiet

@@ -17,6 +17,7 @@
   <!-- ============ TITLE ============ -->
   <section id="title" class="screen">
     <div class="title-bg" id="titleBg" aria-hidden="true"></div>
+    <div class="title-corner"><button type="button" class="link" id="btnSound2" aria-haspopup="true">sound</button><button type="button" class="link" id="btnGfx"></button></div>
     <div class="title-copy">
       <p class="eyebrow">alone or with up to 3 friends &middot; 7 chambers &middot; 1 round</p>
       <h1 class="wordmark"><span>DEAD</span><span class="strike">FILE<i class="bleed" aria-hidden="true"><b></b><b></b><b></b></i></span></h1>
@@ -45,7 +46,7 @@
         <li><b>Private</b><span>The file never leaves your computer. The table only sees its name, size and age.</span></li>
         <li id="termDesktop"><b>Desktop</b><span>The desktop game, or Chrome or Edge on a computer. Phones and other browsers can only watch.</span></li>
       </ul>
-      <p class="build"><span id="build"></span><button type="button" class="link" id="btnGfx"></button></p>
+      <p class="build"><span id="build"></span></p>
     </div>
     <div class="title-cyl" id="titleCyl" aria-hidden="true"></div>
   </section>
@@ -67,6 +68,7 @@
         <button class="link" id="btnWhisper" type="button" aria-haspopup="true">whisper <kbd>1-0</kbd></button>
         <button class="link" id="btnKeys" type="button" aria-haspopup="true">keys</button>
         <button class="link" id="btnVoice" type="button"></button>
+        <button class="link" id="btnSound" type="button" aria-haspopup="true">sound</button>
         <button class="icon-btn" id="btnMute" type="button" aria-label="Sound on or off"></button>
         <button class="link" id="btnLeave" type="button">leave table</button>
       </div>
@@ -155,6 +157,12 @@
       <button class="link" id="dcLeave" type="button">no, take me out</button>
     </div>
   </div>
+</div>
+
+<div class="sound" id="sound" hidden role="dialog" aria-label="Sound">
+  <p class="kicker">sound</p>
+  <div id="sndRows"></div>
+  <button class="link" id="sndMute" type="button"></button>
 </div>
 
 <div class="toast" id="toast" role="status" hidden></div>

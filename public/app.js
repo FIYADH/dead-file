@@ -755,7 +755,8 @@
       case 'aim': {
         const shooter = nameOf(e.id), target = nameOf(e.target);
         laserFresh = true;
-        SFX.aim();
+        // the hammer drawn back where the shooter sits; the room dropping away; at you, a ringing in your ears
+        { const at = Scene.anchor(e.id); SFX.aim({ atMe: e.target === ME && e.id !== ME, back: e.target === e.id, pan: at ? (at.x / innerWidth) * 2 - 1 : 0 }); }
         if (e.target === e.id) { addLog(`${e.id === ME ? 'you point it back at yourself' : shooter + ' points it back at their own head'}.`); break; }
         addLog(`${e.id === ME ? 'you aim' : shooter + ' aims'} at ${e.target === ME ? 'you' : target}.`, 'red');
         if (e.target === ME) Voice.say(`${shooter} is aiming at you.`, { urgent: true });
@@ -1353,7 +1354,7 @@
   document.addEventListener('keydown', e => {
     if (typing(e)) return;
     if (e.code === 'Space' && canPull()) { e.preventDefault(); if (!e.repeat) holdStart(); return; }
-    if (e.key === 'Escape') { closeWhispers(); $('#keys').hidden = true; if (mirrorOpen) openMirror(false); }
+    if (e.key === 'Escape') { closeWhispers(); $('#keys').hidden = true; $('#sound').hidden = true; if (mirrorOpen) openMirror(false); }
     if (S && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && /^[ds]$/i.test(e.key)) { doAct(e.key.toLowerCase() === 'd' ? 'drink' : 'smoke'); return; }
     if (S && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9]$/.test(e.key)) {
       sendWhisper(e.key === '0' ? 9 : Number(e.key) - 1);
@@ -1517,7 +1518,7 @@
     } catch { toast(text); }
   });
   const muteIcon = () => { $('#btnMute').innerHTML = SFX.muted ? ICON_OFF : ICON_ON; };
-  $('#btnMute').addEventListener('click', () => { SFX.unlock(); SFX.setMuted(!SFX.muted); muteIcon(); });
+  $('#btnMute').addEventListener('click', () => { SFX.unlock(); SFX.setMuted(!SFX.muted); muteIcon(); if (!$('#sound').hidden) renderSound(); });
   const voiceLabel = () => { const b = $('#btnVoice'); b.hidden = !Voice.available; b.textContent = `narrator ${Voice.on ? 'on' : 'off'}`; };
   $('#btnVoice').addEventListener('click', () => { Voice.on = !Voice.on; voiceLabel(); if (Voice.on) Voice.say('I am watching.'); });
   $('#deadClose').addEventListener('click', closeDeath);
@@ -1614,6 +1615,46 @@
       : kind === 'solo' ? { t: 'solo', name, capable: CAN_STAKE, bots: 2, look: myLook, map }
       : { t: 'join', name, code, capable: CAN_STAKE, look: myLook });
   }
+
+  /* ---------------- sound ---------------- */
+  const SOUND = [['master', 'everything'], ['fx', 'gun and effects'], ['voice', 'the people'], ['room', 'the room'], ['narrator', 'the narrator']];
+  function renderSound() {
+    setHTML($('#sndRows'), SOUND.map(([k, label]) => {
+      const v = Math.round((SFX.volume(k) ?? 1) * 100);
+      return `<label class="snd-row"><span>${label}</span><input type="range" min="0" max="100" step="1" value="${v}" data-vol="${k}" style="--v:${v}%" aria-label="${label} volume"><b>${v}</b></label>`;
+    }).join(''));
+    $('#sndMute').textContent = SFX.muted ? 'sound is off. turn it on' : 'turn all sound off';
+  }
+  function openSound(on, anchor) {
+    const p = $('#sound');
+    p.hidden = !on;
+    if (!on) return;
+    renderSound();
+    const r = anchor.getBoundingClientRect();
+    p.style.left = `${Math.max(12, Math.min(innerWidth - p.offsetWidth - 12, r.right - p.offsetWidth))}px`;
+    const top = r.top > innerHeight / 2 ? r.top - p.offsetHeight - 8 : r.bottom + 8;
+    p.style.top = `${Math.max(12, Math.min(innerHeight - p.offsetHeight - 12, top))}px`; // always fully on screen
+  }
+  for (const id of ['#btnSound', '#btnSound2']) $(id).addEventListener('click', e => { e.stopPropagation(); SFX.unlock(); openSound($('#sound').hidden, e.currentTarget); });
+  document.addEventListener('click', e => { if (!e.target.closest('#sound, #btnSound, #btnSound2')) $('#sound').hidden = true; });
+  document.addEventListener('input', e => {
+    const k = e.target.dataset && e.target.dataset.vol;
+    if (!k) return;
+    SFX.unlock();
+    SFX.setVolume(k, e.target.value / 100);
+    e.target.nextElementSibling.textContent = e.target.value;
+    e.target.style.setProperty('--v', e.target.value + '%');
+  });
+  // let go of a slider: hear what it sounds like now
+  document.addEventListener('change', e => {
+    const k = e.target.dataset && e.target.dataset.vol;
+    if (!k) return;
+    if (k === 'voice') SFX.voice('gasp', { f0: 120 });
+    else if (k === 'narrator') Voice.say('Like this.', { urgent: true });
+    else if (k === 'room') SFX.knock();
+    else SFX.revolverCock(0.6);
+  });
+  $('#sndMute').addEventListener('click', () => { SFX.unlock(); SFX.setMuted(!SFX.muted); muteIcon(); renderSound(); });
 
   /* ---------------- graphics ---------------- */
   const gfxLabel = () => { $('#btnGfx').textContent = `graphics: ${localStorage.getItem('df_gfx') === 'low' ? 'low' : 'high'}`; };
