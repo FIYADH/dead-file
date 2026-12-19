@@ -7,6 +7,7 @@
   A player's file never reaches it: only its name, size and age do.
 */
 const { randInt, randHex, randToken, sha256hex: sha } = require('./util');
+const modes = require('./modes');
 
 const CHAMBERS = 7;
 const MAX_SEATS = 4;
@@ -42,7 +43,8 @@ const T = {
   bang: 8500,       // after a shot, before a reload or the end (time for last words)
   spin: 2400,       // a player spun the cylinder
   grace: 20000,     // a dropped connection keeps its seat this long
-  deleteWait: 30000 // the table waits this long for a dead player's file to go
+  deleteWait: 30000, // the table waits this long for a dead player's file to go
+  exec: { gun: 4200, poison: 4600, rope: 4800 } // the loser of a game of chance takes this long to die
 };
 
 /**
@@ -99,11 +101,22 @@ function createHub(o = {}) {
     return null;
   }
 
+  // the next one alive going round the table one way or the other (the wheel can reverse it)
+  function nextAliveDir(room, fromId, dir = 1) {
+    const ps = seated(room), n = ps.length;
+    const i = ps.findIndex(m => m.id === fromId);
+    for (let k = 1; k <= n; k++) {
+      const c = ps[(((i + dir * k) % n) + n) % n];
+      if (c && c.alive) return c;
+    }
+    return null;
+  }
+
   function newRoom() {
     const room = {
       code: makeCode(), members: [], hostId: null, phase: 'lobby',
-      settings: { mode: 'one', turnSec: 20, spins: 1, rounds: 1, betrayals: 1, map: 'cellar' },
-      round: 0, turnId: null, aimId: null, mustSelf: false, deadline: null, gun: null, winners: null, spunThisTurn: false,
+      settings: { mode: 'one', turnSec: 20, spins: 1, rounds: 1, betrayals: 1, map: 'cellar', game: 'revolver', deck: 12, cups: 7, lives: 2, knots: 7, passes: 1 },
+      round: 0, turnId: null, aimId: null, mustSelf: false, deadline: null, gun: null, table: null, winners: null, spunThisTurn: false,
       timers: new Set(), turnTimer: null, epoch: 0, dead: false, solo: false
     };
     rooms.set(room.code, room);
@@ -117,7 +130,7 @@ function createHub(o = {}) {
       room, name, role, capable, seat: -1,
       conn: null, connected: false, dropTimer: null, gone: false,
       armed: false, file: null, alive: false, fate: null, deleteState: null, deleteDetail: null, deleteSeq: 0,
-      spins: 0, betrayals: 0, haunts: 0, lastWords: null, holding: false, whisperAt: 0, actAt: 0, bot: false, look: null
+      spins: 0, betrayals: 0, passes: 0, haunts: 0, lastWords: null, holding: false, whisperAt: 0, actAt: 0, bot: false, look: null, how: null
     };
     if (role === 'player') m.seat = freeSeat(room);
     room.members.push(m);
@@ -144,10 +157,11 @@ function createHub(o = {}) {
       turnId: room.turnId, aimId: room.aimId, mustSelf: room.mustSelf,
       deadline: room.deadline, now: Date.now(), spun: room.spunThisTurn,
       gun: g ? { pulls: g.pulls, seal: g.seal, rounds: g.rounds } : null,
+      table: modes.view(room.table), risk: modes.risk(room.table, room.turnId),
       winners: room.winners, publicUrl, downloadUrl, stats, solo: room.solo,
       players: seated(room).map(m => ({
         id: m.id, name: m.name, seat: m.seat, armed: m.armed, file: shownFile(room, m), alive: m.alive, fate: m.fate, bot: m.bot, look: m.look,
-        deleteState: m.deleteState, deleteDetail: m.deleteDetail, spins: m.spins, betrayals: m.betrayals, haunts: m.haunts,
+        deleteState: m.deleteState, deleteDetail: m.deleteDetail, spins: m.spins, betrayals: m.betrayals, passes: m.passes, haunts: m.haunts, how: m.how,
         lastWords: m.lastWords, connected: m.connected, holding: m.holding, gone: m.gone
       })),
       witnesses: room.members.filter(m => m.role === 'witness' && !m.gone).map(m => ({ id: m.id, name: m.name, connected: m.connected, capable: m.capable }))
@@ -308,15 +322,18 @@ function createHub(o = {}) {
     for (const p of ps) {
       p.alive = true; p.fate = null; p.deleteState = null; p.deleteDetail = null; p.lastWords = null;
       p.spins = room.settings.spins; p.betrayals = room.settings.betrayals; p.haunts = 0; p.holding = false;
+      p.passes = room.settings.passes; p.how = null;
     }
     room.winners = null;
     room.round = 0;
     room.turnId = ps[randInt(ps.length)].id;
-    log(`${room.code} game started with ${ps.length} players, ${room.settings.rounds} round(s)`);
+    log(`${room.code} ${room.settings.game} started with ${ps.length} players`);
     loadGun(room, 'start');
   }
 
   function loadGun(room, why) {
+    if (room.settings.game !== 'revolver') return layTable(room, why);
+    room.table = null;
     room.round++;
     room.gun = freshCylinder(room.settings.rounds);
     room.phase = 'loading';
@@ -328,21 +345,111 @@ function createHub(o = {}) {
     later(room, T.load, () => beginTurn(room, room.turnId));
   }
 
-  function beginTurn(room, id, mustSelf = false) {
+  /* ---------------- the other games of the house (modes.js) ---------------- */
+
+  const playing = room => room.settings.game !== 'revolver' && !!room.table;
+
+  // a fresh table: new dice, a new deck, new cups, a new word, a new wheel. The gun lies aside until someone loses.
+  function layTable(room, why) {
+    room.round++;
+    room.gun = null;
+    room.table = modes.setup(room.settings.game, room.settings, livePlayers(room).map(m => m.id));
+    room.phase = 'loading';
+    room.deadline = null;
+    room.aimId = null;
+    for (const p of seated(room)) if (p.fate === 'shot' && !p.gone) p.haunts = 1;
+    event(room, { k: 'load', why, game: room.settings.game, seal: room.table.seal, ms: ms(T.load), first: room.turnId, round: room.round });
+    broadcastState(room);
+    later(room, T.load, () => beginTurn(room, room.turnId));
+  }
+
+  function playCtx(room) {
+    const live = livePlayers(room);
+    const passes = {}, betrayals = {};
+    for (const p of live) { passes[p.id] = p.passes; betrayals[p.id] = p.betrayals; }
+    return {
+      live: live.map(p => p.id), passes, betrayals, mustSelf: room.mustSelf,
+      next: (from, dir) => { const n = nextAliveDir(room, from, dir); return n ? n.id : from; }
+    };
+  }
+
+  function doPlay(room, p, move, forced) {
+    if (!playing(room) || room.phase !== 'turn' || room.turnId !== p.id) return;
+    const ctx = playCtx(room);
+    const res = modes.play(room.table, ctx, p.id, move);
+    if (!res) return false;
+    for (const q of livePlayers(room)) { q.passes = ctx.passes[q.id]; q.betrayals = ctx.betrayals[q.id]; }
+    clearTimeout(room.turnTimer);
+    room.phase = 'suspense';
+    room.deadline = null;
+    p.holding = false;
+    if (res.ev.drinker && res.ev.drinker !== p.id) room.aimId = res.ev.drinker;
+    event(room, { k: 'play', id: p.id, game: room.table.game, forced: !!forced, ms: ms(res.ms), ...res.ev });
+    broadcastState(room);
+    later(room, res.ms, () => {
+      if (res.death) return execute(room, res.death, p.id);
+      const n = res.next;
+      room.phase = 'aftermath';
+      if (n.keep && p.alive) return beginTurn(room, p.id, room.mustSelf, true);
+      beginTurn(room, n.id, !!n.mustSelf, false, n.skipped);
+    });
+    return true;
+  }
+
+  // the loser of a game of chance: the gun to their own head, the poison working, or the rope
+  function execute(room, death, byId) {
+    const v = member(room, death.id);
+    if (!v || !v.alive) { // ran before it could happen
+      room.phase = 'aftermath';
+      return beginTurn(room, nextAliveDir(room, death.id, (room.table && room.table.dir) || 1)?.id);
+    }
+    room.phase = 'suspense';
+    room.turnId = v.id;
+    room.aimId = v.id;
+    room.mustSelf = true;
+    room.deadline = null;
+    const wait = T.exec[death.how] || T.exec.gun;
+    event(room, { k: 'exec', id: v.id, how: death.how, by: death.by || v.id, game: room.table.game, ms: ms(wait) });
+    broadcastState(room);
+    later(room, wait, () => {
+      if (!v.alive) { room.phase = 'aftermath'; return beginTurn(room, nextAlive(room, v.id)?.id); } // fled with it at their head
+      killPlayer(room, v, death.by || v.id, death.how);
+    });
+  }
+
+  function botPlay(room, b) {
+    const f = Math.min(1, room.settings.turnSec / 20);
+    const think = room.table && room.table.game === 'rope' ? 2200 + randInt(3500) : 1400 + randInt(3200);
+    later(room, think * f, () => {
+      if (!botsTurn(room, b) || !playing(room)) return;
+      const people = livePlayers(room).filter(m => !m.bot).map(m => m.id);
+      const move = modes.bot(room.table, playCtx(room), b.id, people);
+      // the hand hovers before it commits
+      b.holding = true;
+      event(room, { k: 'hold', id: b.id, on: true });
+      later(room, (700 + randInt(1300)) * f, () => {
+        if (!botsTurn(room, b)) return;
+        if (doPlay(room, b, move) === false) doPlay(room, b, modes.auto(room.table, playCtx(room), b.id), true);
+      });
+    });
+  }
+
+  function beginTurn(room, id, mustSelf = false, again = false, skipped = null) {
     if (livePlayers(room).length < 2) return gameOver(room);
     let p = member(room, id);
-    if (!p || !p.alive) { p = nextAlive(room, id); mustSelf = false; }
+    if (!p || !p.alive) { p = nextAlive(room, id); mustSelf = false; again = false; }
     room.phase = 'turn';
     room.turnId = p.id;
     room.aimId = p.id;
     room.mustSelf = !!mustSelf;
     room.spunThisTurn = false;
     room.deadline = Date.now() + ms(room.settings.turnSec * 1000);
+    if (playing(room) && !again) modes.beginTurn(room.table, p.id);
     armTurnTimer(room);
-    event(room, { k: 'turn', id: p.id, mustSelf: room.mustSelf });
+    event(room, { k: 'turn', id: p.id, mustSelf: room.mustSelf, again: !!again, skipped: skipped || undefined, risk: modes.risk(room.table, p.id) || undefined });
     broadcastState(room);
-    if (p.bot) botTurn(room, p);
-    else if (room.solo) botChatter(room, p);
+    if (p.bot) (playing(room) ? botPlay : botTurn)(room, p);
+    else if (room.solo && !again) botChatter(room, p);
   }
 
   function armTurnTimer(room) {
@@ -351,7 +458,9 @@ function createHub(o = {}) {
     room.turnTimer = setTimeout(() => {
       if (room.dead || room.epoch !== epoch || room.phase !== 'turn') return;
       const p = member(room, room.turnId);
-      if (p) doPull(room, p, true);
+      if (!p) return;
+      if (playing(room)) doPlay(room, p, modes.auto(room.table, playCtx(room), p.id), true);
+      else doPull(room, p, true);
     }, Math.max(0, room.deadline - Date.now()));
   }
 
@@ -391,13 +500,23 @@ function createHub(o = {}) {
       later(room, T.click, () => (backfire ? beginTurn(room, shooterId, true) : beginTurn(room, nextAlive(room, shooterId)?.id)));
       return;
     }
+    log(`${room.code} ${target.name} was shot${betrayal ? ' by ' + (shooter ? shooter.name : '?') : ''} (pull ${g.pulls})`);
+    killPlayer(room, target, shooterId, 'gun');
+  }
+
+  // whoever lost, however it happened: dead, and their file goes
+  function killPlayer(room, target, byId, how) {
+    const g = room.gun, t = room.table;
     target.alive = false;
     target.fate = 'shot';
+    target.how = how;
     target.deleteState = 'pending';
     target.deleteSeq++;
     room.phase = 'aftermath';
-    log(`${room.code} ${target.name} was shot${betrayal ? ' by ' + (shooter ? shooter.name : '?') : ''} (pull ${g.pulls})`);
-    event(room, { k: 'bang', id: targetId, by: shooterId, file: target.file, seal: g.seal, positions: g.positions, nonce: g.nonce, pulls: g.pulls });
+    const proof = t ? { game: t.game, seal: t.seal, secret: t.secret, nonce: t.nonce }
+      : { seal: g.seal, positions: g.positions, nonce: g.nonce, pulls: g.pulls };
+    if (t) log(`${room.code} ${target.name} lost at ${t.game} (${how})`);
+    event(room, { k: 'bang', id: target.id, by: byId, how, file: target.file, ...proof });
     broadcastState(room);
 
     const seq = target.deleteSeq;
@@ -410,13 +529,15 @@ function createHub(o = {}) {
     }, ms(T.deleteWait));
 
     if (target.bot) botDies(room, target);
-    later(room, T.bang, () => afterDeath(room, shooterId));
+    later(room, T.bang, () => afterDeath(room, byId === target.id ? target.id : byId));
   }
 
   function afterDeath(room, shooterId) {
     const live = livePlayers(room);
     if (room.settings.mode === 'one' || live.length < 2) return gameOver(room);
-    room.turnId = nextAlive(room, shooterId).id;
+    const s = member(room, shooterId);
+    room.turnId = (s && s.alive ? s : nextAlive(room, shooterId)).id;
+    room.mustSelf = false;
     loadGun(room, 'reload');
   }
 
@@ -440,7 +561,8 @@ function createHub(o = {}) {
     room.mustSelf = false;
     room.winners = livePlayers(room).map(m => m.id);
     log(`${room.code} game over, survivors: ${room.winners.length}`);
-    event(room, { k: 'over', winners: room.winners });
+    const t = room.table;
+    event(room, { k: 'over', winners: room.winners, ...(t ? { game: t.game, seal: t.seal, secret: t.secret, nonce: t.nonce } : {}) });
     broadcastState(room);
   }
 
@@ -454,11 +576,11 @@ function createHub(o = {}) {
     for (const p of seated(room)) {
       if (p.fate === 'shot') { p.armed = false; p.file = null; } // that file is gone; bet another
       p.alive = false; p.fate = null; p.deleteState = null; p.deleteDetail = null; p.lastWords = null;
-      p.spins = 0; p.betrayals = 0; p.haunts = 0; p.holding = false;
+      p.spins = 0; p.betrayals = 0; p.passes = 0; p.haunts = 0; p.holding = false; p.how = null;
     }
     for (const p of seated(room)) if (p.bot && !p.armed) { p.armed = true; p.file = fakeFile(room); }
     room.phase = 'lobby';
-    room.gun = null; room.turnId = null; room.aimId = null; room.mustSelf = false;
+    room.gun = null; room.table = null; room.turnId = null; room.aimId = null; room.mustSelf = false;
     room.deadline = null; room.winners = null; room.round = 0;
     reassignHost(room);
     event(room, { k: 'lobby' });
@@ -650,6 +772,12 @@ function createHub(o = {}) {
         if ([0, 1, 2].includes(Number(msg.betrayals))) s.betrayals = Number(msg.betrayals);
         if (room.solo && [1, 2, 3].includes(Number(msg.bots))) setBots(room, Number(msg.bots));
         if (MAPS.includes(msg.map)) s.map = msg.map;
+        if (modes.GAMES.includes(msg.game)) s.game = msg.game;
+        if ([8, 12, 16].includes(Number(msg.deck))) s.deck = Number(msg.deck);
+        if ([5, 7, 9].includes(Number(msg.cups))) s.cups = Number(msg.cups);
+        if ([1, 2, 3].includes(Number(msg.lives))) s.lives = Number(msg.lives);
+        if ([5, 7, 9].includes(Number(msg.knots))) s.knots = Number(msg.knots);
+        if ([0, 1, 2].includes(Number(msg.passes))) s.passes = Number(msg.passes);
         broadcastState(room);
         return;
       }
@@ -677,7 +805,7 @@ function createHub(o = {}) {
       }
 
       case 'aim': {
-        if (!myTurn) return;
+        if (!myTurn || playing(room)) return;
         const t = member(room, msg.target);
         const target = canBetray(room, me, t) ? t : me;
         if (room.aimId === target.id) return;
@@ -694,12 +822,17 @@ function createHub(o = {}) {
         return;
 
       case 'pull':
-        if (!myTurn) return;
+        if (!myTurn || playing(room)) return;
         doPull(room, me, false);
         return;
 
+      case 'play':
+        if (!myTurn || !playing(room) || !msg.move || typeof msg.move !== 'object') return;
+        doPlay(room, me, msg.move, false);
+        return;
+
       case 'spin':
-        if (!myTurn || me.spins <= 0 || room.spunThisTurn) return;
+        if (!myTurn || playing(room) || me.spins <= 0 || room.spunThisTurn) return;
         doSpin(room, me);
         return;
 

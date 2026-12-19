@@ -34,6 +34,11 @@ class Bot {
     if (m.t !== 'ev') return;
     const e = m.e;
     this.events.push(e);
+    // the other games: make whatever move the table allows
+    if (e.k === 'turn' && e.id === this.me && this.autoPull && this.state && this.state.table) {
+      setTimeout(() => this.send({ t: 'play', move: this.move() }), 30);
+      return;
+    }
     if (e.k === 'turn' && e.id === this.me && this.autoPull) {
       setTimeout(() => {
         if (this.spinFirst && !this.spun) { this.spun = true; this.send({ t: 'spin' }); setTimeout(() => this.send({ t: 'pull' }), 150); }
@@ -41,6 +46,21 @@ class Bot {
       }, 30);
     }
     if (e.k === 'bang' && e.id === this.me) setTimeout(() => this.send({ t: 'deleted', result: 'deleted' }), 40);
+  }
+  move() {
+    const t = this.state.table, others = this.state.players.filter(p => p.alive && p.id !== this.me);
+    if (t.pending && t.pending.id === this.me) return { a: t.pending.kind, target: others[0].id };
+    if (t.game === 'dice') return { a: 'roll' };
+    if (t.game === 'cards') return this.passFirst && !this.passed ? (this.passed = true, { a: 'pass' }) : { a: 'draw' };
+    if (t.game === 'cups') {
+      const free = [...Array(t.n).keys()].filter(k => !t.gone.includes(k));
+      if (this.serveFirst && !this.served && !this.state.mustSelf) { this.served = true; return { a: 'serve', cup: free[0], target: others[0].id }; }
+      return { a: 'drink', cup: free[free.length - 1] };
+    }
+    if (t.game === 'coin') return { a: 'call', side: 'h' };
+    if (t.game === 'rope') return { a: 'guess', letter: [...'zqxjkvbpygfwmucldrhsnioate'].find(c => !t.guessed.includes(c)) };
+    if (t.game === 'wheel') return { a: 'spin' };
+    return null;
   }
   until(pred, ms = 15000) {
     return new Promise((res, rej) => {
@@ -378,6 +398,103 @@ async function main() {
       const masks = s.state.players.map(p => p.look && p.look.mask);
       check(masks.every(Boolean) && new Set(masks).size === 4, 'strangers each wear a face nobody else at the table wears');
       s.close();
+    }
+
+    // 14. every game of the house plays to a death, the file goes, and the seal opens
+    for (const game of ['dice', 'cards', 'cups', 'coin', 'rope', 'wheel']) {
+      for (const mode of ['one', 'last']) {
+        const { bots } = await table(['p1', 'p2', 'p3'], {}, { game, mode, turnSec: 10 });
+        const [a] = bots;
+        armAll(bots);
+        await armed(bots);
+        a.send({ t: 'start' });
+        await a.until(x => x.state.phase === 'over', 60000);
+        await sleep(100);
+        const s = a.state, dead = s.players.filter(p => p.fate === 'shot');
+        check(dead.length === (mode === 'one' ? 1 : 2) && s.winners.length === (mode === 'one' ? 2 : 1), `${game}/${mode}: plays to the right number of deaths`);
+        check(dead.every(p => p.deleteState === 'deleted'), `${game}/${mode}: the loser's file is deleted`);
+        const bangs = a.events.filter(e => e.k === 'bang');
+        check(bangs.length === dead.length && bangs.every(e => e.game === game && crypto.createHash('sha256').update(`${e.secret}:${e.nonce}`).digest('hex') === e.seal), `${game}/${mode}: every seal opens and matches`);
+        check(a.events.filter(e => e.k === 'exec').length === dead.length, `${game}/${mode}: every loser is executed on screen first`);
+        const plays = a.events.filter(e => e.k === 'play');
+        check(plays.length > 0 && !JSON.stringify(a.events.filter(e => e.k !== 'bang' && e.k !== 'over' && !(e.k === 'play' && e.opened))).includes('"secret"'), `${game}/${mode}: the secret never leaks before it is opened`);
+        if (game === 'rope') check(!JSON.stringify(s.table || {}).includes('"word"'), 'rope: the word is never in the state');
+        bots.forEach(b => b.close());
+      }
+    }
+
+    // 15. passes, serving a cup, and moves out of turn
+    {
+      const { bots } = await table(['q1', 'q2'], { q1: { autoPull: false }, q2: { autoPull: false } }, { game: 'cards', passes: 1 });
+      const [a] = bots;
+      armAll(bots);
+      await armed(bots);
+      a.send({ t: 'start' });
+      await a.until(x => x.state.phase === 'turn');
+      const holder = bots.find(x => x.me === a.state.turnId), other = bots.find(x => x !== holder);
+      other.send({ t: 'play', move: { a: 'draw' } });
+      await sleep(120);
+      check(!a.events.some(e => e.k === 'play'), 'cards: a draw out of turn is ignored');
+      holder.send({ t: 'play', move: { a: 'pass' } });
+      await a.until(x => x.events.some(e => e.k === 'play' && e.a === 'pass'));
+      await a.until(x => x.state.phase === 'turn' && x.state.turnId === other.me);
+      check(a.state.players.find(p => p.id === holder.me).passes === 0, 'cards: a pass is spent');
+      other.send({ t: 'play', move: { a: 'draw' } });
+      await a.until(x => x.state.phase === 'turn' && x.state.turnId === holder.me || x.state.phase !== 'turn' && x.events.some(e => e.k === 'exec'), 8000);
+      if (a.state.turnId === holder.me && a.state.phase === 'turn') {
+        holder.send({ t: 'play', move: { a: 'pass' } });
+        await sleep(150);
+        check(!a.events.some(e => e.k === 'play' && e.a === 'pass' && e.id === holder.me && e.left < 0), 'cards: no pass without passes left');
+        check(a.state.phase === 'turn' && a.state.turnId === holder.me, 'cards: a pass with none left is refused');
+      }
+      bots.forEach(b => b.close());
+    }
+    {
+      let sawBack = false, sawKill = false;
+      for (let g = 0; g < 40 && !(sawBack && sawKill); g++) {
+        const { bots } = await table(['r1', 'r2'], { r1: { autoPull: false }, r2: { autoPull: false } }, { game: 'cups', cups: 5, betrayals: 1 });
+        const [a] = bots;
+        armAll(bots);
+        await armed(bots);
+        a.send({ t: 'start' });
+        await a.until(x => x.state.phase === 'turn');
+        const server = bots.find(x => x.me === a.state.turnId), victim = bots.find(x => x !== server);
+        server.send({ t: 'play', move: { a: 'serve', cup: 2, target: victim.me } });
+        await a.until(x => x.events.some(e => e.k === 'play'));
+        const ev = a.events.find(e => e.k === 'play');
+        if (ev.poisoned) {
+          sawKill = true;
+          await a.until(x => x.events.some(e => e.k === 'bang'));
+          const b = a.events.find(e => e.k === 'bang');
+          check(b.id === victim.me && b.by === server.me && b.how === 'poison', 'cups: a poisoned cup served to a friend kills the friend');
+        } else {
+          sawBack = true;
+          await a.until(x => x.state.phase === 'turn');
+          check(a.state.turnId === server.me && a.state.mustSelf, 'cups: a clean cup served comes back to the one who served it');
+          server.send({ t: 'play', move: { a: 'serve', cup: 3, target: victim.me } });
+          await sleep(150);
+          check(a.events.filter(e => e.k === 'play').length === 1, 'cups: after it came back you can not serve again');
+        }
+        bots.forEach(b => b.close());
+      }
+      check(sawBack && sawKill, 'cups: saw both a clean serve and a poisoned one');
+    }
+
+    // 16. the strangers play every game
+    for (const game of ['dice', 'cards', 'cups', 'coin', 'rope', 'wheel']) {
+      const me = new Bot('solo-' + game);
+      await me.open();
+      me.send({ t: 'solo', name: 'me', capable: true, bots: 2 });
+      await me.until(x => x.state);
+      me.send({ t: 'settings', game, turnSec: 10 });
+      await me.until(x => x.state.settings.game === game);
+      me.send({ t: 'arm', name: 'mine.txt', size: 5, modified: Date.now() });
+      await me.until(x => x.state.players.every(p => p.armed));
+      me.send({ t: 'start' });
+      await me.until(x => x.state.phase === 'over', 90000);
+      const botPlays = me.events.filter(e => e.k === 'play' && e.id !== me.me).length;
+      check(botPlays > 0 && me.state.winners.length === 1, `${game}: the strangers play it to the end`);
+      me.close();
     }
   } catch (e) {
     failures++;
