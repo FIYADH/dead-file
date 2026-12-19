@@ -9,6 +9,16 @@ Nobody's computer or router is a server.
 
 ## Download and play
 
+Three ways, pick one:
+
+- **Downloaded the code (green Code button, Download ZIP)?** Unzip it and double-click **`PLAY DEAD FILE.cmd`**: it
+  downloads the game and installs it.
+- **The whole game, no install:** from **[Releases](https://github.com/FIYADH/dead-file/releases/latest)** download
+  `DEAD-FILE-<version>-portable.zip`, unzip it, open the `DEAD FILE` folder and double-click **`DEAD FILE.exe`**.
+- **The installer:** from the same **Releases** page download `DEAD-FILE-Setup-<version>.exe` and run it.
+
+With the installer:
+
 1. Open **[Releases](https://github.com/FIYADH/dead-file/releases/latest)** and download `DEAD-FILE-Setup-<version>.exe`
    from **Assets**.
 2. Run it. Windows shows "Windows protected your PC" because the game is not code-signed: click **More info**, then
@@ -19,8 +29,8 @@ Nobody's computer or router is a server.
 You need Windows and an internet connection. No install at all: play in Chrome or Edge on a computer at
 **https://dead-file.dead-file-cloud.workers.dev**.
 
-The green **Code** button downloads the source code, not the game. Do not open `game.js` or the other files: they
-do not run on their own.
+The code itself can not hold the game (its main file is 250 MB, over GitHub's limit), so the Code button gives you
+the source plus `PLAY DEAD FILE.cmd`. Do not open `game.js` or the other files: they do not run on their own.
 
 ## How it is built
 
