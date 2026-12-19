@@ -17,6 +17,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRooms } from './maps.js';
+import { makeHumans } from './humans.js';
+import { makeHouse } from './house.js';
 
 const Flat = window.Scene; // the 2D table: the fallback, and the loser's own burning sheet
 
@@ -42,8 +44,8 @@ function build3D() {
   const figs = new Map();
   const chairs = [];
   let danger = 0, timerF = null, shake = 0, aberr = 0, swing = { x: 0, z: 0, vx: 0, vz: 0 }, flicker = 0;
-  let camState = { yaw: 0, pitch: 0, mx: 0, my: 0, deadT: -1 };
-  let gun, blood, fire, smoke, decals, decalCount = 0, dust, beam;
+  let camState = { yaw: 0, pitch: 0, mx: 0, my: 0, deadT: -1, hangT: -1 };
+  let gun, blood, fire, smoke, decals, decalCount = 0, dust, beam, house = null;
   const burns = [];
   const fireLights = [];
 
@@ -111,6 +113,7 @@ function build3D() {
 
   // The face of each look, painted around a sphere: the front (+z) sits at u = 0.25, eyes at v 0.47, the mouth near 0.68.
   function maskCanvas(kind) {
+    if (Humans.STYLE[kind]) return Humans.paint(kind);
     const W = 1024, H = 512;
     const [c, g] = cnv(W, H);
     const fx = W * 0.25, ey = H * 0.47;
@@ -979,6 +982,9 @@ function build3D() {
     bandage: { coat: '#58534a', sc: [0.94, 1.17, 1.02], disp: 0.04, base: 0.52, chin: 0.16, nose: 0.05, rough: 0.92, habit: 'smoke' },
     porcelain: { coat: '#2c0d0f', sc: [0.92, 1.13, 0.98], disp: 0.075, base: 0.66, nose: 0.05, chin: 0.18, rough: 0.38, habit: 'none' }
   };
+  // and the ones who came with nothing over their faces
+  const Humans = makeHumans({ THREE, cnv, blot, line, rand, v3, tex, eyeCanvas, hairMesh });
+  for (const k of Humans.KINDS) { LOOKS.push(k); STYLE[k] = Humans.STYLE[k]; }
   // a face for anyone who did not choose one (old games): the same at every table, one per face
   function pickLook(id) {
     const used = new Set([...figs.values()].map(f => f.look));
@@ -1008,7 +1014,8 @@ function build3D() {
       this.hand = null; this.gunAxis = v3(0, 0, 1); this.alive = true; this.gone = false; this.op = 1;
       const coat = new THREE.MeshStandardMaterial({ map: fabricTex(lk.coat ? COATS[lk.coat] : st.coat, true), normalMap: clothNormal, normalScale: new THREE.Vector2(1.9, 1.9), roughness: 0.93, side: THREE.DoubleSide });
       this.coat = coat;
-      this.handMat = st.bare ? skinMat : gloveMat;
+      if (st.human) this.skinMat = new THREE.MeshStandardMaterial({ color: st.skin, roughness: 0.55, envMapIntensity: 0.5, normalMap: leatherNormal, normalScale: new THREE.Vector2(0.15, 0.15) });
+      this.handMat = st.human ? this.skinMat : st.bare ? skinMat : gloveMat;
       // the chair, the body and the legs move together when the chair goes over backwards
       this.seat = new THREE.Group(); this.root.add(this.seat);
       this.chair = makeChair(); this.seat.add(this.chair);
@@ -1027,17 +1034,25 @@ function build3D() {
       this.soak.scale.setScalar(1.004); this.soak.visible = false; this.torso.add(this.soak);
       const neckMat = this.look === 'porcelain' ? new THREE.MeshStandardMaterial({ color: 0xcfc6b8, roughness: 0.3 })
         : this.look === 'bandage' ? new THREE.MeshStandardMaterial({ color: 0x6f6756, roughness: 0.95, normalMap: clothNormal, normalScale: new THREE.Vector2(2, 2) })
-        : st.bare ? skinMat : this.look === 'smiler' ? new THREE.MeshStandardMaterial({ color: 0x9c8458, roughness: 0.6 }) : new THREE.MeshStandardMaterial({ color: 0x15110e, roughness: 0.8 });
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.047, 0.11, 16), neckMat);
+        : st.human ? this.skinMat : st.bare ? skinMat : this.look === 'smiler' ? new THREE.MeshStandardMaterial({ color: 0x9c8458, roughness: 0.6 }) : new THREE.MeshStandardMaterial({ color: 0x15110e, roughness: 0.8 });
+      const neck = new THREE.Mesh(st.human ? new THREE.CylinderGeometry(0.047, 0.056, 0.1, 18) : new THREE.CylinderGeometry(0.04, 0.047, 0.11, 16), neckMat);
       neck.position.set(0, 0.55, 0.048); this.torso.add(neck); parts.push(neck);
       this.head = new THREE.Group(); this.head.position.set(0, 0.6, 0.05); this.torso.add(this.head); parts.push(this.head);
       this.buildHead();
       this.dress(parts);
       this.bodyParts = parts;
       // legs under the table
+      this.legParts = [];
       for (const s of [-1, 1]) {
         const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.34, 4, 10), coat); th.rotation.x = Math.PI / 2; th.position.set(s * 0.1, 0.5, 0.15); th.castShadow = true; this.seat.add(th);
         const sh = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.38, 4, 10), coat); sh.position.set(s * 0.1, 0.26, 0.34); this.seat.add(sh);
+        this.legParts.push(th, sh);
+      }
+      // the same legs hanging straight down, for the rope
+      this.hangLegs = new THREE.Group(); this.hangLegs.position.set(0, 0.02, 0); this.hangLegs.visible = false; this.torso.add(this.hangLegs);
+      for (const s of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.72, 4, 10), coat); leg.position.set(s * 0.085, -0.4, 0.02); leg.rotation.z = s * 0.04; leg.castShadow = true; this.hangLegs.add(leg);
+        const shoe = new THREE.Mesh(new RoundedBoxGeometry(0.09, 0.07, 0.2, 2, 0.02), new THREE.MeshStandardMaterial({ color: 0x0c0a09, roughness: 0.4 })); shoe.position.set(s * 0.085, -0.8, 0.06); shoe.castShadow = true; this.hangLegs.add(shoe);
       }
       // arms: [right (the gun arm), left]
       this.arms = [0, 1].map(k => {
@@ -1095,6 +1110,7 @@ function build3D() {
         if (look === 'gp5') k += Math.sin(v * 90 + Math.sin(u * 40) * 2) * 0.008;
         if (look === 'sack') k += Math.sin(u * 37 + v * 9) * 0.014 + Math.sin(u * 13 - v * 23) * 0.012 + Math.max(0, 0.18 - v) * 0.12 * Math.sin(u * 6.28 * 2 + 1);
         if (look === 'bandage') k += Math.abs(Math.sin(v * 70 + u * 3)) * 0.01;
+        if (st.human) k += Humans.shape(look, du, v) * 1.8;
         p.multiplyScalar(k).multiply(sc);
         if (st.chin && v > 0.68) { const c = Math.min(1, (v - 0.68) / 0.3); p.x *= 1 - st.chin * c; p.z *= 1 - st.chin * 0.3 * c; }
         pos.setXYZ(i, p.x, p.y + 0.05, p.z);
@@ -1109,6 +1125,7 @@ function build3D() {
       };
       const hoodOn = () => add(new THREE.Mesh(hoodGeometry(), new THREE.MeshStandardMaterial({ color: st.hood, roughness: 0.95, normalMap: clothNormal, side: THREE.DoubleSide })), v3());
       this.mouth = surf(0.25, 0.68, -0.004);
+      if (st.human) Humans.build(this, surf, add);
 
       if (look === 'grin') {
         hoodOn();
@@ -1270,6 +1287,12 @@ function build3D() {
       if (this.look === 'smiler') {
         collar(0.058, 0.063, 0.04, 0.35, new THREE.MeshStandardMaterial({ color: 0x8f897d, roughness: 0.8, side: THREE.DoubleSide }), 0.528);
         collar(0.082, 0.073, 0.05, 0.6, this.coat, 0.515);
+      }
+      if (st.human) {
+        // a shirt with the collar open, slept in
+        const shirt = new THREE.MeshStandardMaterial({ color: this.look === 'inmate' ? 0x6b6a58 : this.look === 'mourner' ? 0x1a1718 : 0x8b8576, roughness: 0.9, normalMap: clothNormal, side: THREE.DoubleSide });
+        collar(0.056, 0.066, 0.055, 0.42, shirt, 0.528);
+        collar(0.078, 0.07, 0.04, 0.7, this.coat, 0.508);
       }
       if (this.look === 'officer') {
         collar(0.072, 0.068, 0.062, 0.32, this.coat, 0.532);
@@ -1494,6 +1517,7 @@ function build3D() {
       seen.add(p.id);
     });
     for (const [id, f] of figs) if (!seen.has(id)) { removeFig(f); figs.delete(id); }
+    if (house) house.sync(S);
     while (empties.length > nEmpty) scene.remove(empties.pop());
     while (empties.length < nEmpty) { const c = makeChair(); scene.add(c); empties.push(c); }
     empties.forEach((c, j) => { const a = angles[list.length + j]; c.position.set(Math.cos(a) * SEAT_R, 0, Math.sin(a) * SEAT_R); c.lookAt(0, 0, 0); });
@@ -1565,6 +1589,8 @@ function build3D() {
   /* ======================= events ======================= */
   const holderId = () => {
     if (!S) return null;
+    // the other games: the gun only comes out for whoever lost
+    if (S.settings && S.settings.game && S.settings.game !== 'revolver') return S.exec && S.exec.how === 'gun' && S.phase === 'suspense' ? S.exec.id : null;
     if (S.phase === 'turn' || S.phase === 'suspense') return S.turnId;
     if (S.phase === 'aftermath' && !X.bangId) return S.turnId;
     return null;
@@ -1608,12 +1634,14 @@ function build3D() {
     const local = v.head.worldToLocal(head.clone().addScaledVector(dir, 0.2)).sub(v.headC);
     v.bloodyMask(local, selfShot);
     startSoak(v, selfShot);
+    // at that range a revolver round does not leave a head: it opens it
+    if (!v.isMe && gore()) explodeHead(v, dir, selfShot);
     for (const f of figs.values()) if (f.crow) f.crow.userData.flap = 1.4;
     v.snapV = (v.snapV || v3()).copy(dir).multiplyScalar(7);
     // the barrel was in a mouth, or close enough to a face: the gun comes away bloody
     if (selfShot || (sh && sh.headWorld().distanceTo(head) < 1.25)) bloodyGun(selfShot);
     // sitting close, it reaches your face too
-    if (ME && figs.get(ME) && !v.isMe && !mirrorOn) { const d = camera.position.distanceTo(head); if (d < 1.8) spatterLens(head, Math.max(0.3, 1.5 - d * 0.7)); }
+    if (ME && figs.get(ME) && !v.isMe && !mirrorOn && !dbgCam) { const d = camera.position.distanceTo(head); if (d < 1.8) spatterLens(head, Math.max(0.3, 1.5 - d * 0.7)); }
     // the table reacts: hands over faces, a scream caught in the throat; a betrayer may laugh
     for (const o of figs.values()) {
       if (o === v || o.isMe || o.dead) continue;
@@ -1637,6 +1665,32 @@ function build3D() {
     if (window.SFX && SFX.splat) setTimeout(() => SFX.splat(), 90);
   }
 
+  // poison and the rope: no shot. The poisoned fall onto the table; the hanged hang.
+  // the dead stop talking: whatever they were saying is cut off
+  function hush(f) { if (f && f.says) { for (const s of f.says) s.el.remove(); f.says = []; } }
+  function quietDeath(id, how, by, seed) {
+    const v = figs.get(id);
+    if (!v) return;
+    const roll = seeded(seed || Math.random());
+    if (house) house.die(id, how);
+    hush(v);
+    v.how = how;
+    v.fall = how === 'rope' ? 'rope' : 'table';
+    kill(v, false);
+    if (how === 'poison') {
+      // black froth at the mouth, a dark spill where the face lands
+      v.bile = true;
+      if (!v.isMe && !reduced) for (let i = 0; i < 26; i++) {
+        const m = v.head.localToWorld(v.mouth.clone());
+        blood.add({ x: m.x, y: m.y, z: m.z, vx: rand(-0.2, 0.2), vy: rand(-0.1, 0.3), vz: rand(-0.2, 0.2), t: 0, life: rand(0.6, 1.2), drag: 1, rise: -2.5,
+          color: () => [0.12, 0.16, 0.06], alpha: k => 0.9 * (1 - k), size: () => rand(0.004, 0.009) });
+      }
+    }
+    for (const o of figs.values()) { if (o === v || o.isMe || o.dead) continue; if (roll() < 0.8) o.shock = 2 + roll() * 2; }
+    if (id === ME && how !== 'rope') camState.deadT = 0;
+    if (id === ME && how === 'rope') camState.hangT = 0;
+  }
+
   function kill(f, quiet) {
     f.dead = true; f.deadT = quiet ? 5 : 0; f.thud = !!quiet;
     if (quiet || !f.fall) f.fall = 'table';
@@ -1644,6 +1698,10 @@ function build3D() {
     if (gun.holder === f) setTimeout(() => { if (gun.holder === f) { release(); dropGun(f); } }, quiet ? 0 : 140);
   }
   function revive(f) {
+    if (house) house.forget(f.id);
+    mendHead(f);
+    f.how = null; f.bile = false;
+    if (f.chair) { f.chair.rotation.set(0, 0, 0); f.chair.position.set(0, 0, 0); }
     for (const m of f.poolParts) m.visible = false;
     f.poolLobes = null; f.wound = null; f.soakOn = false;
     f.soak.visible = false; f.soakCanvas.getContext('2d').clearRect(0, 0, 256, 256); f.soakTex.needsUpdate = true;
@@ -1662,7 +1720,7 @@ function build3D() {
       if (P.spill) { f.root.remove(P.spill); P.spill.geometry.dispose(); P.spill.material.alphaMap.dispose(); P.spill.material.dispose(); P.spill = null; }
       if (P.glass) { P.glassLevel = rand(0, 0.6); P.bottleLevel = rand(0.35, 0.9); }
     }
-    if (f.isMe) camState.deadT = -1;
+    if (f.isMe) { camState.deadT = -1; camState.hangT = -1; }
   }
 
   function burn(id) {
@@ -1676,7 +1734,9 @@ function build3D() {
   }
 
   function reset() {
+    if (house) house.reset();
     for (const f of figs.values()) revive(f);
+    clearGibs();
     drops.length = 0; fire.list.length = 0; smoke.list.length = 0;
     decalCount = 0; decals.count = 0;
     for (const m of [...splatMeshes, ...floorSplats]) { m.count = 0; m.instanceMatrix.needsUpdate = true; }
@@ -1801,7 +1861,7 @@ function build3D() {
     for (let i = 0; i < 90; i++) {
       const d = dir.clone().add(v3(rand(-0.6, 0.6), rand(-0.4, 0.5), rand(-0.6, 0.6))).normalize();
       smoke.add({ x: at.x, y: at.y, z: at.z, vx: d.x * rand(0.5, 3.2), vy: d.y * rand(0.3, 1.6), vz: d.z * rand(0.5, 3.2), t: 0, life: rand(0.4, 1.1), drag: 6, rise: -0.25,
-        color: () => [0.42, 0.008, 0.016], alpha: k => 0.34 * (1 - k), size: k => 0.014 + k * 0.09 });
+        color: () => [0.24, 0.006, 0.012], alpha: k => 0.2 * (1 - k) * (1 - k), size: k => 0.012 + k * 0.07 });
     }
     // back-spatter from the entry side
     for (let i = 0; i < (mine ? 0 : 40); i++) {
@@ -1809,6 +1869,145 @@ function build3D() {
       const sp = rand(0.6, 2.2);
       drops.push({ x: at.x - dir.x * 0.08, y: at.y - dir.y * 0.08, z: at.z - dir.z * 0.08, vx: d.x * sp, vy: d.y * sp, vz: d.z * sp, t: 0, r: rand(0.001, 0.003) });
     }
+  }
+  /* ---------- the head opens: skull, mask and what was inside go across the room ---------- */
+  const gibs = [];
+  let gibGeos = null, gibMats = null;
+  const gore = () => { try { return localStorage.getItem('df_gore') !== 'off'; } catch { return true; } };
+  function fleshTex() {
+    const [c, g] = cnv(256, 256);
+    g.fillStyle = '#3a0207'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 260; i++) blot(g, rand(0, 256), rand(0, 256), rand(4, 26), `rgba(${rand(90, 170) | 0},${rand(8, 30) | 0},${rand(14, 34) | 0},${rand(0.25, 0.6).toFixed(2)})`);
+    // folds of something that should never be seen
+    g.lineCap = 'round';
+    for (let i = 0; i < 70; i++) {
+      g.strokeStyle = `rgba(${rand(160, 210) | 0},${rand(70, 110) | 0},${rand(80, 110) | 0},${rand(0.25, 0.5).toFixed(2)})`; g.lineWidth = rand(2, 6);
+      let x = rand(0, 256), y = rand(0, 256); g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 6; k++) { x += rand(-18, 18); y += rand(-18, 18); g.lineTo(x, y); }
+      g.stroke();
+    }
+    for (let i = 0; i < 60; i++) blot(g, rand(0, 256), rand(0, 256), rand(2, 8), 'rgba(20,0,2,.7)');
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+  }
+  function gibStuff() {
+    if (gibGeos) return;
+    const rough = (detail, amt) => {
+      const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const k = 1 + rand(-amt, amt); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
+      g.computeVertexNormals(); return g;
+    };
+    gibGeos = { chunk: [rough(1, 0.35), rough(1, 0.45), rough(0, 0.3)], shard: [rough(0, 0.5), rough(0, 0.7)] };
+    const ft = fleshTex();
+    gibMats = {
+      flesh: new THREE.MeshPhysicalMaterial({ map: ft, color: 0xffffff, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.1 }),
+      brain: new THREE.MeshPhysicalMaterial({ map: ft, color: 0xd29a98, roughness: 0.4, clearcoat: 0.9, clearcoatRoughness: 0.2 }),
+      bone: new THREE.MeshStandardMaterial({ color: 0xcfc2a4, roughness: 0.62 }),
+      wetBone: new THREE.MeshPhysicalMaterial({ color: 0xb99c8a, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 }),
+      gore: new THREE.MeshPhysicalMaterial({ map: ft, color: 0xffffff, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide }),
+    };
+  }
+  // what is left on the neck: the jaw, a torn bowl of bone, wet inside, splinters standing up from the rim
+  function headRuin(f) {
+    const r = new THREE.Group(), C0 = f.headC;
+    const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.093, 28, 10, 0, Math.PI * 2, Math.PI * 0.64, Math.PI * 0.36), f.maskMat);
+    jaw.position.copy(C0); jaw.castShadow = true; r.add(jaw);
+    // the torn wall: a band of the skull, its top edge ragged
+    const band = new THREE.SphereGeometry(0.09, 30, 6, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.24);
+    const bp = band.attributes.position, top = 0.09 * Math.cos(Math.PI * 0.42);
+    for (let i = 0; i < bp.count; i++) {
+      const y = bp.getY(i);
+      if (y > top - 0.004) {
+        const a = Math.atan2(bp.getZ(i), bp.getX(i));
+        bp.setY(i, y - Math.abs(Math.sin(a * 7.3 + f.seed) * 0.024 + Math.sin(a * 17.1) * 0.012) - rand(0, 0.012));
+      }
+    }
+    band.computeVertexNormals();
+    const wall = new THREE.Mesh(band, gibMats.gore); wall.position.copy(C0); wall.castShadow = true; r.add(wall);
+    // inside: dark, wet, still moving a little with the last beats
+    const inner = new THREE.Mesh(new THREE.CircleGeometry(0.078, 24), gibMats.flesh);
+    inner.rotation.x = -Math.PI / 2; inner.position.copy(C0).add(v3(0, top - 0.03, 0)); r.add(inner);
+    const lump = new THREE.Mesh(gibGeos.chunk[0], gibMats.brain); lump.scale.set(0.045, 0.022, 0.04); lump.position.copy(C0).add(v3(rand(-0.02, 0.02), top - 0.022, rand(-0.02, 0.02))); r.add(lump);
+    for (let i = 0; i < 9; i++) {
+      const a = rand(0, Math.PI * 2), sh = new THREE.Mesh(gibGeos.shard[i % 2], i % 3 ? gibMats.bone : gibMats.wetBone);
+      sh.scale.set(rand(0.006, 0.012), rand(0.016, 0.03), rand(0.004, 0.008));
+      sh.position.copy(C0).add(v3(Math.cos(a) * 0.084, top - rand(0.01, 0.025), Math.sin(a) * 0.084));
+      sh.rotation.set(rand(-0.5, 0.5), a, rand(-0.6, 0.6)); sh.castShadow = true; r.add(sh);
+    }
+    return r;
+  }
+  function explodeHead(f, dir, selfShot) {
+    gibStuff();
+    if (f.ruin) return;
+    // everything that was the head goes; only the ruin stays
+    f.headHidden = [];
+    for (const c of f.head.children) if (c.visible) { c.visible = false; f.headHidden.push(c); }
+    for (const p of f.pupils || []) if (p.m.visible) { p.m.visible = false; f.headHidden.push(p.m); }
+    f.ruin = headRuin(f); f.head.add(f.ruin);
+    if (f.hose) for (const m of f.hose) m.visible = false;
+    f.exploded = true;
+    const c = f.headWorld(), out = dir.clone().normalize();
+    const spawn = (geo, mat, size, sp, wet) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.scale.set(size * rand(0.7, 1.3), size * rand(0.5, 1.1), size * rand(0.7, 1.3));
+      m.castShadow = true;
+      const d = out.clone().add(v3(rand(-0.75, 0.75), rand(-0.15, 1.0), rand(-0.75, 0.75))).normalize();
+      m.position.copy(c).addScaledVector(d, 0.03);
+      m.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6));
+      scene.add(m);
+      gibs.push({ m, v: d.multiplyScalar(sp * rand(0.6, 1.2)).add(v3(0, rand(0.6, 1.8), 0)), w: v3(rand(-18, 18), rand(-18, 18), rand(-18, 18)), r: size, wet, rest: false, hits: 0 });
+    };
+    const n = reduced ? 0.35 : 1;
+    for (let i = 0; i < 16 * n; i++) spawn(gibGeos.chunk[i % 3], gibMats.flesh, rand(0.011, 0.026), rand(0.9, 2.6), true);
+    for (let i = 0; i < 7 * n; i++) spawn(gibGeos.chunk[i % 3], gibMats.brain, rand(0.013, 0.028), rand(0.8, 2.2), true);
+    for (let i = 0; i < 18 * n; i++) spawn(gibGeos.shard[i % 2], i % 2 ? gibMats.bone : gibMats.wetBone, rand(0.008, 0.02), rand(1.2, 3.2), i % 2 === 0);
+    // the mask (or the face) breaks into pieces you can still recognise
+    if (f.maskMat) for (let i = 0; i < 8 * n; i++) spawn(gibGeos.shard[i % 2], f.maskMat, rand(0.018, 0.032), rand(1.0, 2.8), false);
+    // and a second, heavier wave of blood: the open skull empties
+    for (let i = 0; i < (reduced ? 60 : 520); i++) {
+      const d = out.clone().add(v3(rand(-0.9, 0.9), rand(-0.1, 1.3), rand(-0.9, 0.9))).normalize(), sp = rand(0.6, 3.6);
+      drops.push({ x: c.x, y: c.y + 0.04, z: c.z, vx: d.x * sp, vy: d.y * sp + rand(0.3, 1.4), vz: d.z * sp, t: 0, r: Math.random() < 0.7 ? rand(0.003, 0.007) : rand(0.008, 0.016) });
+    }
+    // a red cloud hangs there for a breath
+    for (let i = 0; i < 40; i++) {
+      const d = v3(rand(-1, 1), rand(-0.2, 1), rand(-1, 1)).normalize();
+      smoke.add({ x: c.x, y: c.y + 0.03, z: c.z, vx: d.x * rand(0.2, 1.4), vy: d.y * rand(0.2, 0.9), vz: d.z * rand(0.2, 1.4), t: 0, life: rand(0.9, 2.0), drag: 4, rise: -0.06,
+        color: () => [0.2, 0.006, 0.012], alpha: k => 0.14 * (1 - k) * Math.min(1, k * 8), size: k => 0.02 + k * 0.1 });
+    }
+    // the heart keeps going a while: the neck pumps, higher and longer than a wound
+    f.beats = 0; f.pulseT = 0.35; f.neckPump = true;
+    void selfShot;
+  }
+  function stepGibs(dt) {
+    for (const g of gibs) {
+      if (g.rest) continue;
+      g.v.y -= 9.8 * dt;
+      const p = g.m.position;
+      p.addScaledVector(g.v, dt);
+      g.m.rotation.x += g.w.x * dt; g.m.rotation.y += g.w.y * dt; g.m.rotation.z += g.w.z * dt;
+      const onTable = Math.hypot(p.x, p.z) < TABLE_R, floor = onTable ? TABLE_Y : 0;
+      if (p.y - g.r * 0.6 <= floor && g.v.y < 0 && (onTable ? p.y > TABLE_Y - 0.05 : true)) {
+        p.y = floor + g.r * 0.6;
+        // a wet piece lands with a slap and leaves itself on the wood
+        if (g.wet && g.hits < 2) splatAt(p.x, floor, p.z, g.v.x, g.v.z, g.r * (g.hits ? 0.6 : 1.2));
+        g.hits++;
+        const bounce = g.wet ? 0.12 : 0.34;
+        g.v.y = -g.v.y * bounce; g.v.x *= g.wet ? 0.35 : 0.6; g.v.z *= g.wet ? 0.35 : 0.6; g.w.multiplyScalar(0.5);
+        if (Math.abs(g.v.y) < 0.25 && Math.hypot(g.v.x, g.v.z) < 0.15) { g.rest = true; g.v.set(0, 0, 0); }
+      }
+      if (p.y < -1) g.rest = true;
+    }
+  }
+  function clearGibs() {
+    for (const g of gibs) scene.remove(g.m);
+    gibs.length = 0;
+  }
+  function mendHead(f) {
+    if (!f.ruin) return;
+    f.head.remove(f.ruin);
+    f.ruin.traverse(o => { if (o.geometry && o.geometry !== gibGeos.chunk[0] && !gibGeos.shard.includes(o.geometry)) o.geometry.dispose(); });
+    for (const c of f.headHidden || []) c.visible = true;
+    if (f.hose) for (const m of f.hose) m.visible = true;
+    f.ruin = null; f.headHidden = null; f.exploded = false; f.neckPump = false;
   }
   function splatTex() {
     const [c, g] = cnv(256, 256);
@@ -1830,6 +2029,7 @@ function build3D() {
     for (let i = 0; i < 26; i++) { const a = rand(-1.2, 1.2), d = rand(40, 125); g.beginPath(); g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, rand(0.8, 3.5), 0, Math.PI * 2); g.fill(); }
     return new THREE.CanvasTexture(c);
   }
+  const splatCol = new THREE.Color();
   const _m4 = new THREE.Matrix4(), _q4 = new THREE.Quaternion(), _s3 = v3(), _p3 = v3(), _d3 = v3(), _zAxis = v3(0, 0, 1);
   // a drop lands: a splatter whose tails point the way it was flying
   function splatAt(x, y, z, vx, vz, r) {
@@ -1839,8 +2039,14 @@ function build3D() {
     const hs = Math.hypot(vx, vz), size = r * rand(4.5, 9);
     _q4.setFromAxisAngle(UP, Math.atan2(-vz, vx)).multiply(new THREE.Quaternion().setFromAxisAngle(v3(1, 0, 0), -Math.PI / 2));
     _m4.compose(_p3.set(x, y + 0.0012 + m.count * 0.0000015, z), _q4, _s3.set(size * (1 + Math.min(1.5, hs * 0.25)), size, 1));
+    // fresh blood is bright where it is thin, near black where it pooled thick
+    const fresh = Math.random();
+    splatCol.setRGB(0.19 + fresh * 0.2, 0.006 + fresh * 0.014, 0.018 + fresh * 0.026, THREE.SRGBColorSpace);
+    if (y < 0.1) splatCol.multiplyScalar(0.7);
+    m.setColorAt(m.count, splatCol);
     m.setMatrixAt(m.count++, _m4);
     m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
   function stepDrops(dt) {
     for (let i = drops.length - 1; i >= 0; i--) {
@@ -1893,14 +2099,17 @@ function build3D() {
   }
   // the heart does not know yet: it keeps pushing blood out of the wound, weaker each beat
   function stepPulse(f, dt) {
-    if (reduced || f.beats === undefined || f.beats >= 7 || !f.poolAt) return;
+    const max = f.neckPump ? 11 : 7;
+    if (reduced || f.beats === undefined || f.beats >= max || (!f.poolAt && !f.neckPump)) return;
     f.pulseT -= dt;
     if (f.pulseT > 0) return;
-    f.beats++; f.pulseT = 0.62 + f.beats * 0.12;
-    const w = f.head.localToWorld((f.wound || f.temple).clone()), out = w.clone().sub(f.headWorld()).setY(0).normalize();
-    const k = 1 - f.beats / 8;
-    for (let i = 0; i < 26 * k + 6; i++) {
-      const d = out.clone().add(v3(rand(-0.35, 0.35), rand(0.3, 0.9), rand(-0.35, 0.35))).normalize(), sp = rand(0.5, 1.7) * k;
+    f.beats++; f.pulseT = 0.62 + f.beats * 0.1;
+    const pump = f.neckPump;
+    const w = pump ? f.head.localToWorld(f.headC.clone().add(v3(0, 0.03, 0))) : f.head.localToWorld((f.wound || f.temple).clone());
+    const out = pump ? f.head.localToWorld(f.headC.clone().add(v3(0, 1, 0))).sub(f.headWorld()).normalize() : w.clone().sub(f.headWorld()).setY(0).normalize();
+    const k = 1 - f.beats / (max + 1);
+    for (let i = 0; i < (pump ? 44 : 26) * k + 6; i++) {
+      const d = out.clone().add(v3(rand(-0.35, 0.35), pump ? rand(-0.1, 0.3) : rand(0.3, 0.9), rand(-0.35, 0.35))).normalize(), sp = rand(0.5, pump ? 2.3 : 1.7) * k;
       drops.push({ x: w.x, y: w.y, z: w.z, vx: d.x * sp, vy: d.y * sp, vz: d.z * sp, t: 0, r: rand(0.002, 0.005) });
     }
     if (window.SFX && SFX.drip && f.beats < 4) SFX.drip();
@@ -1919,6 +2128,10 @@ function build3D() {
     const lobes = [[-0.07, 0, 0.19, 0.15, 2.0], [-0.16, 0.03, 0.13, 0.1, 3.5], [-0.05, 0.13, 0.11, 0.08, 4.5], [0.03, -0.11, 0.09, 0.07, 6], [-0.1, 0.0, 0.085, 0.065, 8]];
     f.poolLobes = lobes.map(([a, b, rx, ry, tau]) => ({ a: a * rand(0.7, 1.3), b: b * rand(0.6, 1.4), rx: rx * rand(0.85, 1.15), ry: ry * rand(0.85, 1.15), tau, rot: rand(0, 6.3) }));
     f.poolT = 0;
+    // poison: what comes up is black-green, and there is less of it
+    const bile = [0x0e1406, 0x141c08, 0x0a0f04, 0x121a07, 0x050703], blood = [0x40020a, 0x4a030c, 0x380108, 0x45020a, 0x1e0103];
+    f.poolParts.forEach((m, i) => m.material.color.setHex((f.bile ? bile : blood)[i]));
+    if (f.bile) for (const l of f.poolLobes) { l.rx *= 0.45; l.ry *= 0.45; l.a *= 0.5; l.b *= 0.5; }
     for (const m of f.poolParts) { m.visible = true; m.scale.setScalar(0.001); }
   }
   function stepPool(f, dt) {
@@ -1998,7 +2211,7 @@ function build3D() {
   function stepFX(dt) {
     // drops fall in real time even when the frames come slowly (a weak laptop must not see blood hang in the air)
     let left = Math.min(0.3, realDt);
-    while (left > 1e-4) { const h = Math.min(0.05, left); stepDrops(h); left -= h; }
+    while (left > 1e-4) { const h = Math.min(0.05, left); stepDrops(h); stepGibs(h); left -= h; }
     const drift = (p, dt) => {
       const k = Math.exp(-(p.drag || 0) * dt);
       p.vx *= k; p.vy *= k; p.vz *= k; p.vy += (p.rise || 0) * dt;
@@ -2371,7 +2584,9 @@ function build3D() {
 
     // the gun changes hands: it is let go, then slides across the table to the next one
     if (gun.holder && gun.holder !== hf && !gun.holder.dead) release();
-    if (!hf && !gun.holder && !gun.dropped) { gun.target.set(0, TABLE_Y + 0.016, 0); gun.tyaw = 0.4; }
+    const park = house && house.gunPark();
+    if (!hf && !gun.holder && !gun.dropped) { if (park) gun.target.copy(park); else gun.target.set(0, TABLE_Y + 0.016, 0); gun.tyaw = 0.4; }
+    const actF = house ? house.active() : null; // in the other games: whoever is playing, or dying
     if (hf && gun.holder !== hf && !hf.dead) {
       const out = v3(Math.cos(hf.angle), 0, Math.sin(hf.angle));
       gun.target.set(out.x * 0.6 - out.z * 0.1, TABLE_Y + 0.016, out.z * 0.6 + out.x * 0.1);
@@ -2385,7 +2600,8 @@ function build3D() {
       f.root.lookAt(0, 0, 0);
       const isHolder = f === hf, targeted = live && aimF === f && hf && hf !== f;
       f.shock = Math.max(0, (f.shock || 0) - dt);
-      const fearOn = (!!targeted || f.shock > 0) && !f.dead;
+      const atRisk = !!house && house.atRisk(f);
+      const fearOn = (!!targeted || f.shock > 0 || atRisk) && !f.dead;
       if (fearOn && !f.wasTargeted) { onTargeted(f, !targeted); }
       if (!targeted && f.wasAimed && !f.dead && phase === 'aftermath') { f.relief = 2.4; if (Math.random() < 0.8) { voice(f, 'relief'); say(f, LINES.relief[(Math.random() * LINES.relief.length) | 0], 'soft'); } }
       f.wasTargeted = fearOn; f.wasAimed = !!targeted && !f.dead; f.targetedNow = !!targeted;
@@ -2405,6 +2621,8 @@ function build3D() {
       else if (isHolder) lookAt = aimF && aimF !== f ? aimF.headWorld() : meCam;
       else if (hf && aimF && aimF !== hf && live) lookAt = aimF.isMe ? meCam : aimF.headWorld();
       else if (hf && !hf.isMe) lookAt = meCam ? meCam.lerp(hf.headWorld(), 0.55) : hf.headWorld();
+      else if (actF && actF !== f) lookAt = actF.isMe ? (meCam || camera.position.clone()) : actF.headWorld();
+      else if (actF === f && house.focus()) lookAt = house.focus();
       else lookAt = meCam || (hf ? hf.headWorld() : gun.g.position);
       if (lookAt) {
         const loc = f.root.worldToLocal(lookAt.clone());
@@ -2421,7 +2639,10 @@ function build3D() {
       else if (isHolder && (!aimF || aimF === f) && phase !== 'aftermath') { tHeadP = 0.02 + f.hold * 0.05; tLean = 0.26; }
       else if (isHolder) { tHeadP = 0.05; tLean = 0.1; }
       else if (targeted) { tHeadP = 0.0; tLean = 0.05; }
-      if (!f.dead && f.fear > 0.01) {
+      const hb = house ? house.body(f, now) : null;
+      if (hb) { if (hb.lean !== undefined) tLean = hb.lean; if (hb.headP !== undefined) tHeadP = hb.headP; if (hb.headY !== undefined) tHeadY = hb.headY; }
+      f.houseBody = hb;
+      if (!f.dead && f.fear > 0.01 && !hb) {
         // they pull away from the barrel, turn the face, shake the head
         tLean += (-0.13 - tLean) * f.fear;
         tHeadY += f.away * 0.55 * f.fear + (f.noT > 0 ? Math.sin(now * 11) * 0.3 * f.fear : 0);
@@ -2463,7 +2684,7 @@ function build3D() {
         f.poolAt = f.headWorld(); f.runT = 0; f.pulseT = 0; f.beats = 0;
         f.runDir = v3(f.poolAt.x, 0, f.poolAt.z).normalize();
         startPool(f);
-        if (!reduced) for (let i = 0; i < 110; i++) {
+        if (!reduced && !f.bile) for (let i = 0; i < 110; i++) {
           const a = rand(0, Math.PI * 2), sp = rand(0.25, 1.3);
           drops.push({ x: f.poolAt.x, y: TABLE_Y + 0.03, z: f.poolAt.z, vx: Math.cos(a) * sp, vy: rand(0.4, 1.4), vz: Math.sin(a) * sp, t: 0, r: rand(0.002, 0.006) });
         }
@@ -2489,15 +2710,16 @@ function build3D() {
         f.seat.rotation.x = -tip;
         f.seat.position.set(0, 0.22 * Math.sin(tip), -0.22 * (1 - Math.cos(tip)));
       }
-      if (f.dead && f.thud) { f.poolR = Math.min(1, f.poolR + dt / 3.5); stepRun(f, dt); stepPulse(f, dt); }
+      if (f.dead && f.thud && !f.bile) { f.poolR = Math.min(1, f.poolR + dt / 3.5); stepRun(f, dt); stepPulse(f, dt); }
+      else if (f.dead && f.neckPump) stepPulse(f, dt);
       if (f.dead && f.maskDrips) stepMaskDrips(f, dt);
       if (f.dead) stepSoak(f, dt);
       stepPool(f, dt);
-      const shakeAmt = reduced ? 0 : (isHolder ? f.hold * 0.006 + (phase === 'suspense' ? 0.004 : 0) : 0) + f.fear * 0.009 + (f.haunted > 0 ? 0.01 : 0);
+      const shakeAmt = reduced ? 0 : (isHolder ? f.hold * 0.006 + (phase === 'suspense' ? 0.004 : 0) : 0) + f.fear * 0.009 + (f.haunted > 0 ? 0.01 : 0) + ((f.houseBody && f.houseBody.shake) || 0);
       f.haunted = Math.max(0, (f.haunted || 0) - dt);
-      f.torso.rotation.set(f.lean + f.snap.y * 0.3, f.yaw, f.dead ? 0.22 : Math.sin(f.breath * 0.5) * 0.01);
+      f.torso.rotation.set(f.lean + f.snap.y * 0.3, f.yaw, f.hanging ? (f.houseBody ? f.houseBody.roll : 0) : f.dead ? 0.22 : Math.sin(f.breath * 0.5) * 0.01);
       const tq = tremor(f, now, shakeAmt);
-      f.torso.position.set(tq.x, 0.5 + br * 0.003 + f.heave * 0.012, -0.05 + tq.z);
+      if (!f.hanging) f.torso.position.set(tq.x, 0.5 + br * 0.003 + f.heave * 0.012, -0.05 + tq.z);
       const localSnap = f.root.worldToLocal(f.root.position.clone().add(f.snap)).sub(f.root.worldToLocal(f.root.position.clone()));
       // the doll's head snaps to one side now and then, the way a doll's does
       if (f.look === 'porcelain' && !f.dead && !reduced) {
@@ -2505,7 +2727,7 @@ function build3D() {
         if (f.tiltIn <= 0) { f.tiltIn = rand(4, 11); f.tiltT = (Math.random() < 0.5 ? -1 : 1) * rand(0.3, 0.5); }
         f.tilt = ease(f.tilt || 0, f.tiltIn > 2.5 ? f.tiltT || 0 : 0, f.tiltIn > 2.5 ? 30 : 6, dt);
       }
-      f.head.rotation.set(f.headP + localSnap.z * 1.2, f.headY - localSnap.x * 1.2, f.dead ? 0.3 : 0.08 + (f.tilt || 0));
+      f.head.rotation.set(f.headP + localSnap.z * 1.2, f.headY - localSnap.x * 1.2, (f.houseBody && f.houseBody.headR) || (f.dead ? 0.3 : 0.08 + (f.tilt || 0)));
       f.root.updateMatrixWorld(true);
       f.animate(dt, now);
 
@@ -2524,6 +2746,7 @@ function build3D() {
         pp.m.visible = !f.dead && !clench && f.blinkT <= 0;
         pp.m.scale.setScalar(1 - f.wide * 0.4);
       }
+      if (f.eyes) Humans.step(f, dt, { lookAt, clench, now });
       if (f.eyeball) { if (lookAt) f.eyeball.lookAt(lookAt); f.eyeball.rotateY(-Math.PI / 2); f.eyeball.visible = !clench || f.dead; }
 
       // the arms. The shoulders rise with every breath, and higher with fear.
@@ -2569,10 +2792,12 @@ function build3D() {
       }
       if (holding && f.hold > 0 && !reduced) handR.add(tremor(f, now, f.hold * 0.004));
       // in the sights: the hands go up
-      const fh = f.fear > 0.04 && !f.dead && !isHolder ? fearHands(f, fwd, right, now) : null;
-      if (fh) handR = fh.R;
+      const hh = house ? house.hands(f, { fwd, right, shoulderR, shoulderL, now, onTable }) : null;
+      const fh = f.fear > 0.04 && !f.dead && !isHolder && !(hh && hh.L) ? fearHands(f, fwd, right, now) : null;
+      if (fh && !(hh && hh.R)) handR = fh.R;
+      if (hh && hh.R) handR = hh.R;
       if (!armR.init) { armR.hand.copy(handR); armR.init = true; }
-      const kHand = isHolder && !holding ? 7 : fh ? 9 : 6.5;
+      const kHand = hh && hh.R ? 11 : isHolder && !holding ? 7 : fh ? 9 : 6.5;
       easeV(armR.hand, handR, kHand, dt);
       f.gunAxis.lerp(gunAxis, 1 - Math.exp(-9 * dt)).normalize();
       f.gunUp = (f.gunUp || UP.clone()).lerp(gunUp, 1 - Math.exp(-9 * dt)).normalize();
@@ -2589,8 +2814,8 @@ function build3D() {
       armR.flat.position.copy(ikR.H);
       armR.flat.quaternion.copy(basisQuat(ikR.H.clone().sub(ikR.E).setY(0).lengthSq() > 1e-6 ? ikR.H.clone().sub(ikR.E).setY(0) : fwd, UP));
       armR.flat.rotateY(Math.PI / 2);
-      armR.qk = ease(armR.qk || 0, fh ? 1 : 0, 8, dt);
-      if (fh) armR.lastQ = fh.qR;
+      armR.qk = ease(armR.qk || 0, fh && !(hh && hh.R) ? 1 : 0, 8, dt);
+      if (fh && !(hh && hh.R)) armR.lastQ = fh.qR;
       if (armR.qk > 0.001 && armR.lastQ) armR.flat.quaternion.slerp(armR.lastQ, Math.min(1, armR.qk));
       armR.H = ikR.H;
       // grabbing the gun when the hand reaches it
@@ -2599,7 +2824,7 @@ function build3D() {
         if (window.SFX && SFX.clack) SFX.clack();
       }
       // the other hand: it rests, keeps its habits (a drink, a smoke), or goes up in the sights
-      const freeHand = !f.dead && !fh && !isHolder && f.op > 0.5; // with the gun in hand there is no drinking
+      const freeHand = !f.dead && !fh && !isHolder && f.op > 0.5 && !(hh && hh.L) && !(hh && hh.R && f.isMe); // with the gun in hand there is no drinking
       if (f.act && !freeHand) endAct(f);
       if (!f.isMe && freeHand && f.habit !== 'none' && f.props) {
         f.nextAct = (f.nextAct === undefined ? rand(2, 9) : f.nextAct) - dt * (1 + danger * 1.5);
@@ -2611,7 +2836,7 @@ function build3D() {
         : selfAim ? f.root.localToWorld(v3(f.isMe ? 0.22 : 0.17, TABLE_Y + 0.03, f.isMe ? 0.5 : 0.37))
         : smoker && !fp ? f.root.localToWorld(v3(0.17, TABLE_Y + 0.1, 0.4)) : onTable(1);
       const ap = f.act && freeHand ? actPose(f, dt, now, fwd, right, restL) : null;
-      const handL = fh ? fh.L : ap ? ap.pos : restL;
+      const handL = hh && hh.L ? hh.L : fh ? fh.L : ap ? ap.pos : restL;
       if (!armL.init) { armL.hand.copy(handL); armL.init = true; }
       easeV(armL.hand, handL, ap ? 14 : fh ? 9 : 5, dt);
       const sL = fp ? camera.position.clone().add(v3(0, -0.3, 0)).addScaledVector(right, -0.24).addScaledVector(fwd, -0.1) : shoulderL;
@@ -2639,9 +2864,9 @@ function build3D() {
       for (const a of f.arms) { a.up.visible = a.elbowBall.visible = f.op > 0.3 && !fp; a.fo.visible = f.op > 0.3; }
       // fingers drum on the table as the odds get worse; the free hand makes a fist while the barrel is in the mouth
       const drum = f.dead ? 0 : Math.min(1, danger * 1.3) * (0.6 + 0.4 * Math.sin(now * 0.7 + f.seed));
-      armR.curl = ease(armR.curl, f.dead ? 0.4 : fh ? 0.05 : 0, 6, dt);
+      armR.curl = ease(armR.curl, hh && hh.curlR !== undefined ? hh.curlR : f.dead ? 0.4 : fh ? 0.05 : 0, 6, dt);
       poseFingers(armR.flat, armR.curl, isHolder || fh ? 0 : drum, now, f.seed);
-      armL.curl = ease(armL.curl, ap ? ap.curl : fh ? 0.05 : selfAim || (isHolder && phase === 'suspense') ? 1 : f.dead ? 0.4 : smoker ? 0.35 : 0, ap ? 12 : 6, dt);
+      armL.curl = ease(armL.curl, hh && hh.curlL !== undefined ? hh.curlL : ap ? ap.curl : fh ? 0.05 : selfAim || (isHolder && phase === 'suspense') ? 1 : f.dead ? 0.4 : smoker ? 0.35 : 0, ap ? 12 : 6, dt);
       poseFingers(armL.flat, armL.curl, isHolder || fh || ap || smoker ? 0 : drum, now, f.seed + 1.3);
       stepProps(f, dt, now);
 
@@ -2695,6 +2920,7 @@ function build3D() {
       gun.dot.position.copy(b).add(v3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(h.hold * 0.006));
     }
 
+    if (house) house.step(dt, now);
     stepFX(dt);
   }
 
@@ -2849,6 +3075,14 @@ function build3D() {
       camera.position.addScaledVector(v3(-Math.cos(meF.angle), 0, -Math.sin(meF.angle)), e * 0.28);
       camera.rotateZ(e * 1.25); camera.rotateX(-e * 0.5);
     }
+    // hanged: the view jerks up with the body, then turns slowly on the rope and goes down to the table
+    if (camState.hangT >= 0 && meF) {
+      camState.hangT += dt;
+      const k = Math.min(1, camState.hangT / 0.5);
+      camera.rotateX(-0.55 * k - Math.min(0.5, camState.hangT * 0.05));
+      camera.rotateZ(0.45 * k + Math.sin(camState.hangT * 1.4) * 0.12 / (1 + camState.hangT * 0.2));
+      camera.rotateY(Math.sin(camState.hangT * 0.9) * 0.25);
+    }
     const fovT = mirrorOn && meF ? 40 : 55 - (meF ? meF.hold * 6 : 0) - (targeted ? 4 : 0);
     camera.fov = ease(camera.fov, fovT, 5, dt);
     camera.updateProjectionMatrix();
@@ -2872,8 +3106,17 @@ function build3D() {
       syncPaper(f);
     }
   }
+  let hudEl = null, hudBox = null, hudAt = 0;
   function placeLabels(dt = 0) {
     const w = host.clientWidth, h = host.clientHeight;
+    // where the table's numbers sit, measured a few times a second
+    hudAt -= dt;
+    if (hudAt <= 0) {
+      hudAt = 0.25;
+      hudEl = hudEl || document.getElementById('center');
+      const hr = hudEl && hudEl.offsetParent ? hudEl.getBoundingClientRect() : null, base = host.getBoundingClientRect();
+      hudBox = hr && hr.width ? { r: hr.right - base.left, b: hr.bottom - base.top } : null;
+    }
     for (const f of figs.values()) {
       // what they say floats beside the head and fades
       if (f.says && f.says.length) {
@@ -2892,7 +3135,10 @@ function build3D() {
       const vis = p.z < 1 && p.z > -1;
       f.pan = Math.max(-1, Math.min(1, p.x * (p.z < 1 ? 1 : -1)));
       f.label.style.display = vis ? '' : 'none';
-      f.label.style.transform = `translate(${((p.x + 1) / 2 * w).toFixed(1)}px, ${((1 - p.y) / 2 * h).toFixed(1)}px) translate(-50%, -100%)`;
+      let lx = (p.x + 1) / 2 * w, ly = (1 - p.y) / 2 * h;
+      // a name never runs through the table's numbers: it ducks below them
+      if (hudBox && lx - 90 < hudBox.r && ly - 44 < hudBox.b) ly = hudBox.b + 46;
+      f.label.style.transform = `translate(${lx.toFixed(1)}px, ${ly.toFixed(1)}px) translate(-50%, -100%)`;
       const em = f.label.querySelector('em');
       if (em && timerF !== null && S && S.turnId === f.id) em.style.transform = `scaleX(${timerF})`;
     }
@@ -3022,18 +3268,22 @@ function build3D() {
     blood = new Particles(1400, false, drop);
     smoke = new Particles(900, false, soft);
     fire = new Particles(1200, true, soft);
+    house = makeHouse({ scene, figs, TABLE_Y, v3, rand, cnv, tex, UP, handBasis, sm, lerpV, camAxes, glassMat, camera, smoke, glowTex: soft,
+      state: () => S, me: () => ME, mirror: () => mirrorOn });
     decals = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14), new THREE.MeshStandardMaterial({ color: 0x48020b, roughness: 0.2, transparent: true, alphaMap: blobTex(), metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -2 }), 900);
     decals.count = 0; decals.frustumCulled = false; scene.add(decals);
     for (let i = 0; i < 2; i++) { const l = new THREE.PointLight(0xff8a30, 0, 3.5, 2); l.userData.busy = false; scene.add(l); fireLights.push(l); }
-    dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: 0x6e0410, roughness: 0.1, metalness: 0, envMapIntensity: 1.2 }), 1400);
+    dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshPhysicalMaterial({ color: 0x5e030e, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.3 }), 2600);
     dropMesh.count = 0; dropMesh.frustumCulled = false; scene.add(dropMesh);
     for (let i = 0; i < 4; i++) {
-      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x50030c, roughness: 0.1, metalness: 0, envMapIntensity: 1.2, transparent: true, alphaMap: splatTex(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 400);
+      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.14, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.25, transparent: true, alphaMap: splatTex(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 700);
+      m.setColorAt(0, splatCol.setHex(0x50030c));
       m.count = 0; m.frustumCulled = false; scene.add(m); splatMeshes.push(m);
     }
     // on the floor it soaks into the dust: dark and dull
     for (let i = 0; i < 2; i++) {
-      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x220106, roughness: 0.75, metalness: 0, envMapIntensity: 0.2, transparent: true, alphaMap: splatTex(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 400);
+      const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0, envMapIntensity: 0.5, transparent: true, alphaMap: splatTex(), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 500);
+      m.setColorAt(0, splatCol.setHex(0x300108));
       m.count = 0; m.frustumCulled = false; scene.add(m); floorSplats.push(m);
     }
     // dust turning slowly in the light
@@ -3083,6 +3333,13 @@ function build3D() {
 
   return {
     mount, sync, renderPlates, holdAnim, holdProgress, pull, click, bang, burn, reset, haunt, anchor, paperRect,
+    // the other games of the house
+    play: e => { if (house) house.play(e); },
+    exec: (id, how, ms) => { if (house) house.exec(id, how, ms); },
+    die: (id, how, by, seed) => quietDeath(id, how, by, seed),
+    gameLoad: () => {},
+    gameTurn: () => {},
+    pickCup: i => { if (house) house.pickCup(i); },
     // your free hand: 'drink' or 'smoke'. Returns false when the hand is busy or there is nothing to do it with.
     act: (id, kind) => { const f = figs.get(id); if (!f || f.dead || f.fear > 0.1) return false; return startAct(f, kind); },
     habit: id => { const f = figs.get(id); return f ? f.habit : null; },
@@ -3101,6 +3358,8 @@ function build3D() {
     mood: d => { danger = d; },
     timer: f => { timerF = f; },
     is3D: true, deathDelay: 1500,
+    debugBang: (s, v) => { bang(s, v); const f = figs.get(v); return f ? f.headWorld().toArray() : null; },
+    headAt: id => { const f = figs.get(id); return f ? f.headWorld().toArray() : null; },
     debugCam: o => { dbgCam = o ? { pos: v3(...o.pos), look: v3(...o.look), fov: o.fov } : null; },
     heads: () => [...figs.values()].map(f => ({ id: f.id, look: f.look, head: f.headWorld().toArray().map(v => +v.toFixed(3)), out: [Math.cos(f.angle), 0, Math.sin(f.angle)] })),
     pools: () => [...figs.values()].map(f => ({ id: f.id, dead: f.dead, thud: !!f.thud, lobes: !!f.poolLobes, parts: f.poolParts.map(m => [m.visible, +m.scale.x.toFixed(3), m.position.toArray().map(v => +v.toFixed(2))]), soak: f.soakOn, lean: +f.lean.toFixed(2) })),

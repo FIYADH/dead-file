@@ -557,6 +557,96 @@ window.SFX = (() => {
     noise({ dur: 1.4, type: 'bandpass', f: 900, f2: 500, q: 0.9, peak: level * 0.15, a: 0.15 });
   }
 
+  /* ---- the other games of the house ---- */
+  // bone on wood: a few hard knocks that get closer together as the die settles
+  function dice(sec = 1.2, n = 1) {
+    if (!ok()) return;
+    const t = now();
+    for (let d = 0; d < n; d++) {
+      let tk = t + d * 0.05, gap = 0.2 + Math.random() * 0.06, lvl = 0.55;
+      while (tk < t + sec && gap > 0.018) {
+        noise({ t: tk, dur: 0.018, type: 'bandpass', f: 1500 + Math.random() * 900, q: 3, peak: lvl, wet: 0.25 });
+        tone({ t: tk, f: 700 + Math.random() * 300, f2: 400, dur: 0.03, type: 'triangle', peak: lvl * 0.12 });
+        tk += gap; gap *= 0.72; lvl *= 0.82;
+      }
+    }
+  }
+  // a rattle in a cupped hand, before the throw
+  function shake(sec = 0.6) {
+    if (!ok()) return;
+    const t = now();
+    for (let i = 0; i < sec * 24; i++) noise({ t: t + i / 24 + Math.random() * 0.02, dur: 0.012, type: 'bandpass', f: 1900 + Math.random() * 1200, q: 4, peak: 0.12 + Math.random() * 0.1 });
+  }
+  // a card slid off the deck and turned over
+  function card(flip = true) {
+    if (!ok()) return;
+    const t = now();
+    noise({ t, dur: 0.16, type: 'bandpass', f: 2600, f2: 4200, q: 1.4, peak: 0.16, a: 0.03 });
+    if (flip) noise({ t: t + 0.3, dur: 0.05, type: 'highpass', f: 2200, q: 0.8, peak: 0.32, wet: 0.2 });
+  }
+  function shuffle(sec = 1.4) {
+    if (!ok()) return;
+    const t = now();
+    for (let i = 0; i < sec * 30; i++) noise({ t: t + i / 30, dur: 0.02, type: 'highpass', f: 2600 + Math.random() * 2000, q: 1, peak: 0.08 + Math.random() * 0.08 });
+  }
+  // the coin leaves the thumb ringing, spins, lands and wobbles flat
+  function coin(sec = 1.6) {
+    if (!ok()) return;
+    const t = now();
+    strike(t, [[5200, 0.5, 0.18], [7900, 0.35, 0.1], [11300, 0.2, 0.05]], 0.5, 0.3);
+    const land = t + sec;
+    strike(land, [[4600, 0.9, 0.2], [6900, 0.6, 0.1], [9800, 0.3, 0.05]], 0.5, 0.3);
+    for (let k = 0; k < 14; k++) {
+      const tk = land + 0.12 + 0.6 * (1 - Math.pow(1 - k / 14, 2));
+      noise({ t: tk, dur: 0.01, type: 'bandpass', f: 5200, q: 8, peak: 0.16 * (1 - k / 16), wet: 0.2 });
+    }
+  }
+  // hemp under weight
+  function creak(level = 0.4) {
+    if (!ok()) return;
+    const t = now();
+    for (let i = 0; i < 9; i++) noise({ t: t + i * 0.05 + Math.random() * 0.02, dur: 0.05, type: 'bandpass', f: 380 + Math.random() * 140, q: 9, peak: level * 0.4, wet: 0.4 });
+    tone({ t, f: 190, f2: 160, dur: 0.5, type: 'sawtooth', peak: level * 0.05, a: 0.1, wet: 0.4 });
+  }
+  function knot() {
+    if (!ok()) return;
+    const t = now();
+    noise({ t, dur: 0.25, type: 'bandpass', f: 600, f2: 300, q: 2, peak: 0.25, a: 0.02, wet: 0.3 });
+    thump(t + 0.22, 140, 80, 0.2, 0.06);
+  }
+  function drop() {
+    if (!ok()) return;
+    const t = now();
+    noise({ t, dur: 0.35, type: 'bandpass', f: 1200, f2: 300, q: 1, peak: 0.35, a: 0.05, wet: 0.5 });
+    tone({ t: t + 0.32, f: 80, f2: 35, dur: 0.5, type: 'sine', peak: 0.8, a: 0.002, wet: 0.6 });
+    noise({ t: t + 0.32, dur: 0.12, type: 'lowpass', f: 500, q: 1, peak: 0.6, wet: 0.5 });
+  }
+  // the wheel: a peg clicking past the pointer, fast, then slower, then one last tick
+  function wheel(sec = 4.6, ticks = 46) {
+    if (!ok()) return;
+    const t = now();
+    for (let k = 0; k < ticks; k++) {
+      const tk = t + sec * (1 - Math.pow(1 - k / ticks, 0.45));
+      noise({ t: tk, dur: 0.01, type: 'bandpass', f: 3200 + Math.random() * 400, q: 12, peak: 0.34, wet: 0.2 });
+      tone({ t: tk, f: 1400, dur: 0.02, type: 'triangle', peak: 0.03 });
+    }
+  }
+  // a throat closing
+  function choke(f0 = 130, muffled = false) {
+    if (!ok()) return;
+    const t = now() + 0.02;
+    for (let i = 0; i < 5; i++) utter({ t: t + i * 0.32 + Math.random() * 0.1, dur: 0.18, f0: f0 * 1.3, f1: f0 * 0.9, v: 'h', v2: 'u', breath: 0.85, voiced: 0.5, peak: 0.2, a: 0.01, muffled });
+    utter({ t: t + 1.8, dur: 1.1, f0: f0 * 0.9, f1: f0 * 0.6, v: 'h', v2: 'u', breath: 1, voiced: 0.3, vib: f0 * 0.2, vibRate: 12, peak: 0.16, a: 0.08, muffled });
+  }
+  // a cup set down on wood
+  function cup(level = 0.5) {
+    if (!ok()) return;
+    const t = now();
+    thump(t, 150, 80, level * 0.2, 0.06);
+    tone({ t, f: 1900, dur: 0.2, peak: level * 0.08, a: 0.001 });
+    tone({ t, f: 3100, dur: 0.12, peak: level * 0.05, a: 0.001 });
+  }
+
   function setMuted(v) {
     muted = !!v;
     localStorage.setItem('df_mute', muted ? '1' : '0');
@@ -569,6 +659,7 @@ window.SFX = (() => {
     cockHalf, cockFull, release, dryFire, bang, spin, advance, clack, tension, tensionLevel,
     tick, key, type, glitch, impact, knock, whisper, haunt, aim, splat, thud, burn, drip,
     voice, panic, clink, glassDown, pour, gulp, drag, exhale, room, revolverCock, dread,
+    dice, shake, card, shuffle, coin, creak, knot, drop, wheel, choke, cup,
     setVolume, volume: k => vol[k], get volumes() { return { ...vol }; },
     setMuted, get muted() { return muted; }
   };

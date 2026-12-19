@@ -207,6 +207,11 @@
   const player = id => (S ? S.players.find(p => p.id === id) : null);
   const nameOf = id => { const p = player(id); return p ? p.name : (S && (S.witnesses.find(w => w.id === id) || {}).name) || 'someone'; };
   const mine = () => player(ME);
+  // the other games of the house (games.js): dice, cards, cups, coin, rope, wheel
+  const House_ = House.create({ player, nameOf, me: () => ME });
+  const GAME = () => (S && S.settings && S.settings.game) || 'revolver';
+  const isGame = () => !!S && GAME() !== 'revolver' && S.phase !== 'lobby' && !!S.table;
+  let sel = {}; // what you have picked on your turn: a cup, a side of the coin, someone to serve
 
   // odds, with 1 to 3 live rounds
   const liveRounds = () => (S && S.gun && S.gun.rounds) || (S && S.settings.rounds) || 1;
@@ -331,6 +336,7 @@
 
   function syncCylinder(fresh) {
     const g = S.gun;
+    $('#cylWrap').hidden = GAME() !== 'revolver';
     if (!g || S.phase === 'lobby') {
       if (cyl.seal !== null || fresh) { cyl.seal = null; cyl.pulls = 0; cyl.st.fill('empty'); cylDraw(); }
       cyl.api.idle(true);
@@ -379,6 +385,9 @@
     const aiming = ['turn', 'suspense'].includes(S.phase);
     document.body.classList.toggle('targeted', aiming && S.aimId === ME && S.turnId !== ME);
     document.body.classList.toggle('can-aim', canAimNow());
+    document.body.dataset.game = GAME();
+    document.body.classList.toggle('house', GAME() !== 'revolver');
+    setHTML($('#gameHud'), isGame() ? House_.hud(S) : '');
     renderScene();
     renderCenter();
     renderDock();
@@ -393,6 +402,12 @@
     if (p.fate === 'fled') return 'fled';
     if (S.phase === 'over') return S.winners && S.winners.includes(p.id) ? 'survived' : '';
     if (!p.connected) return 'lost signal';
+    if (isGame() && p.id === S.turnId) {
+      const t = S.table;
+      if (S.exec && S.exec.id === p.id) return S.exec.how === 'poison' ? 'choking' : S.exec.how === 'rope' ? 'on the rope' : 'gun to the head';
+      if (S.phase === 'suspense') return ({ dice: 'rolling', cards: 'drawing', cups: 'drinking', coin: 'the coin is up', rope: 'guessing', wheel: 'the wheel turns' })[t.game] || 'playing';
+      if (S.phase === 'turn') return t.pending && t.pending.id === p.id ? 'choosing a victim' : p.holding ? 'hand shaking' : ({ dice: 'has the dice', cards: 'at the deck', cups: 'at the cups', coin: 'has the coin', rope: 'at the rope', wheel: 'at the wheel' })[t.game] || 'their turn';
+    }
     if (p.id === S.turnId && S.phase === 'suspense') return 'pulled the trigger';
     if (p.id === S.turnId && S.phase === 'turn') {
       if (S.aimId && S.aimId !== p.id) return 'aiming at ' + nameOf(S.aimId);
@@ -459,10 +474,15 @@
       const n = S.players.length, ready = S.players.filter(p => p.armed).length;
       const host = S.players.find(p => p.id === S.hostId) || S.witnesses.find(w => w.id === S.hostId);
       const k = S.settings.rounds;
-      o = `<span class="o-lbl">${k === 1 ? 'one round' : k + ' rounds'} &middot; seven chambers</span>${ready} of ${n} loaded`;
+      o = GAME() !== 'revolver' ? `<span class="o-lbl">${esc(House.info(GAME())[1])}</span>${ready} of ${n} loaded`
+        : `<span class="o-lbl">${k === 1 ? 'one round' : k + ' rounds'} &middot; seven chambers</span>${ready} of ${n} loaded`;
       c = n < 2 ? 'nobody to play with yet. send the invite link.'
         : ready < n ? 'every player has to load a file before the gun does.'
         : `everyone is loaded. ${host && host.id === ME ? 'you start it.' : esc(host ? host.name : 'the host') + ' starts it.'}`;
+    } else if (isGame() && ph !== 'over') {
+      const od = House_.odds(S);
+      o = od ? `<span class="o-lbl">${esc(od.lbl)}</span>${esc(od.big)}` : '';
+      c = House_.caption(S);
     } else if (ph === 'loading') {
       const k = liveRounds();
       o = `<span class="o-lbl">loading</span>${k === 1 ? 'one round' : k + ' rounds'}`;
@@ -477,7 +497,7 @@
       else if (t && t.file) c = `one of these chambers holds <b>${esc(t.file.name)}</b>.`;
     }
     const odds = $('#odds');
-    odds.classList.toggle('certain', ['turn', 'suspense'].includes(ph) && certain());
+    odds.classList.toggle('certain', ['turn', 'suspense'].includes(ph) && (isGame() ? !!(House_.odds(S) || {}).certain : certain()));
     setHTML(odds, o);
     setHTML($('#caption'), c);
 
@@ -488,7 +508,9 @@
       if (p) {
         const st = ({ pending: ['deleting…', ''], deleted: ['deleted', ''], wiped: ['wiped', ''], failed: ['escaped', 'calm'], refused: ['never deleted', 'calm'] })[p.deleteState] || ['', 'calm'];
         const by = killedBy[p.id];
-        b = `<div class="b-kicker">${by && by !== p.id ? `betrayed by ${esc(nameOf(by))}` : `chamber ${mod7(cyl.pos) + 1} was live`}</div>
+        const kick = by && by !== p.id ? (p.how === 'poison' ? `served by ${esc(nameOf(by))}` : `betrayed by ${esc(nameOf(by))}`)
+          : isGame() ? House_.deathKicker(p.how, S.table.game) : `chamber ${mod7(cyl.pos) + 1} was live`;
+        b = `<div class="b-kicker">${kick}</div>
           <div class="b-title">${p.id === ME ? 'you are' : esc(p.name) + ' is'} dead</div>
           <div class="b-file"><s>${esc(p.file ? p.file.name : '')}</s>${st[0] ? `<span class="b-state ${st[1]}">${st[0]}</span>` : ''}</div>
           <div class="b-epitaph">${obituary(p.file)}</div>
@@ -609,20 +631,41 @@
     const can = n >= 2 && ready === n && S.players.every(p => p.connected);
     const hostP = S.players.find(p => p.id === S.hostId) || S.witnesses.find(w => w.id === S.hostId);
     const label = n < 2 ? 'waiting for players' : can ? 'load the gun' : `${ready} of ${n} loaded`;
+    const g = st.game || 'revolver';
+    const label2 = n < 2 ? 'waiting for players' : can ? (g === 'revolver' ? 'load the gun' : 'deal the game') : `${ready} of ${n} loaded`;
     return `<div class="rules">
+      <div class="rule rule-game"><span class="rule-k">the game</span>${House_.gamePicker(st, host)}</div>
       <div class="rule"><span class="rule-k">the room</span>${roomPick(host, st.map)}</div>
       ${S.solo ? `<div class="rule"><span class="rule-k">strangers</span>${seg('bots', [[1, '1'], [2, '2'], [3, '3']])}</div>` : ''}
-      <div class="rule"><span class="rule-k">when it fires</span>${seg('mode', [['one', 'game ends'], ['last', 'last one standing']])}</div>
-      <div class="rule"><span class="rule-k">live rounds</span>${seg('rounds', [[1, '1'], [2, '2'], [3, '3']])}</div>
-      <div class="rule"><span class="rule-k">pull timer</span>${seg('turnSec', [[10, '10s'], [20, '20s'], [30, '30s']])}</div>
-      <div class="rule"><span class="rule-k">spins each</span>${seg('spins', [[0, 'none'], [1, '1'], [2, '2']])}</div>
-      <div class="rule"><span class="rule-k">betrayals</span>${seg('betrayals', [[0, 'none'], [1, '1'], [2, '2']])}</div>
-      ${host ? `<button type="button" class="btn btn-blood btn-start" data-act="start"${can ? '' : ' disabled'}>${label}</button>`
+      <div class="rule"><span class="rule-k">${g === 'revolver' ? 'when it fires' : 'when one dies'}</span>${seg('mode', [['one', 'game ends'], ['last', 'last one standing']])}</div>
+      <div class="rule"><span class="rule-k">${g === 'revolver' ? 'pull timer' : 'turn timer'}</span>${seg('turnSec', [[10, '10s'], [20, '20s'], [30, '30s']])}</div>
+      ${House_.rules(st, seg).map(([k, h]) => `<div class="rule"><span class="rule-k">${k}</span>${h}</div>`).join('')}
+      ${host ? `<button type="button" class="btn btn-blood btn-start" data-act="start"${can ? '' : ' disabled'}>${g === 'revolver' ? label : label2}</button>`
              : `<p class="fine">${esc(hostP ? hostP.name : 'the host')} sets the rules and starts.</p>`}
     </div>`;
   }
 
+  function gameTriggerHTML() {
+    const c = House_.controls(S, sel);
+    const kick = `your turn &middot; ${esc((House_.odds(S) || {}).big || '')}`;
+    const btn = c.verb ? `<button type="button" class="trigger${c.betray ? ' betray' : ''}" id="trigger" aria-label="Hold to ${c.verb}">
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="tr-bg" cx="60" cy="60" r="56"/><circle class="tr-fg" id="trRing" cx="60" cy="60" r="56" pathLength="100"/></svg>
+        <span class="tr-label">hold<br>to ${c.verb}</span></button>`
+      : `<div class="trigger idle" aria-hidden="true"><svg viewBox="0 0 120 120"><circle class="tr-bg" cx="60" cy="60" r="56"/></svg><span class="tr-label">${S.table.game === 'rope' ? 'a<br>letter' : 'choose'}</span></div>`;
+    return `<div class="trig trig-${S.table.game}${c.wide ? ' wide' : ''}">
+      ${btn}
+      <div>
+        <div class="kicker blood">${kick}</div>
+        <div class="msg-big">${c.big}</div>
+        <div class="clock"><div class="clock-bar"><i id="myClock"></i></div><span id="mySecs"></span></div>
+        ${c.row || ''}
+        <div class="row trig-hint">${c.extra || ''}<span class="fine">${c.verb ? 'hold the button or space. let go to back out.' : ''}</span></div>
+      </div>
+    </div>`;
+  }
+
   function triggerHTML(me) {
+    if (isGame()) return gameTriggerHTML();
     const target = player(S.aimId);
     const betray = !!target && target.id !== ME;
     const canSpin = S.settings.spins > 0 && me.spins > 0 && !S.spun;
@@ -660,7 +703,24 @@
     </div>`;
   }
 
+  function gameWaitDock() {
+    const t = player(S.turnId), tb = S.table;
+    if (S.phase === 'loading') return msg('dealing', esc(House.info(tb.game)[1]) + '.', House_.caption(S));
+    if (!t) return msg('', '…', '');
+    const nxt = nextAliveAfter(t.id), youNext = nxt && nxt.id === ME;
+    if (S.phase === 'aftermath' && bangId) { const v = player(bangId); return msg('dead', v ? `<b>${esc(v.name)}</b> is dead.` : 'someone is dead.', S.settings.mode === 'last' ? 'the table is laid again.' : ''); }
+    if (S.exec) return S.exec.id === ME ? msg('you lost', S.exec.how === 'gun' ? 'your hand picks up the gun.' : S.exec.how === 'poison' ? 'your throat is closing.' : 'the rope is around your neck.', 'there is nothing to do now.')
+      : msg('watch', `<b>${esc(t.name)}</b> lost.`, S.exec.how === 'gun' ? 'the gun is loaded. it will fire.' : '');
+    if (S.phase === 'suspense' && t.id === ME) return msg('', 'it is out of your hands.', 'wait.');
+    const served = tb.game === 'cups' && S.phase === 'suspense' && tb.last && tb.last.drinker === ME && tb.last.id !== ME;
+    if (served) return msg('served', `<b class="blood">${esc(t.name)} made you drink cup ${tb.last.cup + 1}.</b>`, '');
+    if (tb.pending && tb.pending.id === t.id) return msg('waiting', `<b>${esc(t.name)}</b> is choosing a victim.`, '<span class="blood">it could be you.</span>');
+    return msg(S.phase === 'suspense' ? 'watch' : 'waiting', House_.caption(S) && S.phase === 'turn' ? `<b>${esc(t.name)}</b>'s turn.` : `<b>${esc(t.name)}</b>.`,
+      youNext ? '<span class="blood">you are next.</span>' : 'whisper with keys 1 to 0.');
+  }
+
   function waitDock() {
+    if (isGame()) return gameWaitDock();
     const t = player(S.turnId);
     if (S.phase === 'loading') return msg('loading', liveRounds() === 1 ? 'one round goes in.' : `${liveRounds()} rounds go in.`, 'the cylinder is spinning.');
     if (!t) return msg('', '…', '');
@@ -700,7 +760,7 @@
   function mood() {
     if (!S) return;
     const me = mine();
-    const ph = S.phase, myTurn = S.turnId === ME, d = dangerOf();
+    const ph = S.phase, myTurn = S.turnId === ME, d = isGame() ? House_.danger(S) : dangerOf();
     const targeted = S.aimId === ME && !myTurn;
     let rate = 0, gain = 0.35, danger = 0;
     if (me && me.fate === 'shot') rate = 0;
@@ -739,8 +799,30 @@
         SFX.clack();
         lobbyChamber();
         break;
-      case 'load': return onLoad(e);
+      case 'load': return e.game && e.game !== 'revolver' ? onGameLoad(e) : onLoad(e);
+      case 'play': return onPlay(e);
+      case 'exec': {
+        const [line, spoken] = House_.execLine(e);
+        addLog(line, 'red');
+        Voice.say(spoken, { urgent: true });
+        document.body.classList.add('suspense');
+        if (Scene.exec) Scene.exec(e.id, e.how, e.ms);
+        if (e.how === 'gun') setTimeout(() => SFX.cockFull(), Math.max(0, e.ms - 1500));
+        if (e.how === 'rope') { SFX.creak(0.6); setTimeout(() => SFX.drop(), Math.max(0, e.ms - 1700)); }
+        if (e.how === 'poison') SFX.choke(e.id === ME ? 110 : 140, false);
+        if (e.id === ME) SFX.panic(true);
+        break;
+      }
       case 'turn':
+        if (isGame()) {
+          if (!e.again) sel = {};
+          if (e.skipped) addLog(`${e.skipped === ME ? 'you are' : nameOf(e.skipped) + ' is'} skipped.`);
+          const line = House_.turnLine(S, e.id);
+          if (e.id === ME) { SFX.impact(); addLog(line, 'red'); if (!e.again) Voice.say(e.mustSelf ? 'It came back to you.' : 'Your turn.'); if (document.hidden) blinkTitle(); }
+          else { addLog(line); if (!e.again) Voice.say(`${nm}.`); }
+          if (Scene.gameTurn) Scene.gameTurn(e.id);
+          break;
+        }
         if (e.id === ME) {
           SFX.impact();
           addLog(e.mustSelf ? `it came back to you. ${oddsText()}.` : `you have the gun. ${oddsText()}.`, 'red');
@@ -796,6 +878,7 @@
         return;
       }
       case 'bang': {
+        if (e.how && e.how !== 'gun') return onQuietDeath(e);
         const me = e.id === ME;
         if (me) destroyFile(); // first, before any drama
         document.body.classList.remove('suspense');
@@ -814,7 +897,7 @@
         const betrayed = e.by && e.by !== e.id;
         addLog(betrayed ? `BANG. ${nameOf(e.by)} shot ${me ? 'you' : nm}.` : `BANG. ${me ? 'you are' : nm + ' is'} dead.`, 'red');
         setTimeout(() => Voice.say(me ? 'You are dead.' : betrayed ? `${nameOf(e.by)} killed ${nm}.` : `${nm} is dead.`), 1500);
-        verifySeal(e);
+        if (e.game) verifyTable(e); else verifySeal(e);
         if (me) deathScreen(e);
         await wait(700);
         return;
@@ -854,6 +937,7 @@
         break;
       case 'over': {
         document.body.classList.remove('suspense');
+        if (e.game && e.secret) verifyTable(e);
         const names = (e.winners || []).map(id => (player(id) || {}).name).filter(Boolean);
         addLog(names.length ? `game over. ${names.join(', ')} survived.` : 'game over.');
         setTimeout(() => {
@@ -935,6 +1019,72 @@
       addLog(`the cylinder spins. seal ${e.seal.slice(0, 10)}.`);
     }, lead);
     return wait(60);
+  }
+
+  /* ---------------- the other games ---------------- */
+  function onGameLoad(e) {
+    bangId = null;
+    sel = {};
+    const [line, spoken] = House_.loadLine(e);
+    addLog(e.why === 'start' ? line : `the table is laid again. ${line}`);
+    Voice.say(e.why === 'start' ? spoken : 'Again.');
+    if (e.game === 'cards') SFX.shuffle(1.4); else if (e.game === 'dice') SFX.shake(0.8); else if (e.game === 'wheel') SFX.wheel(1.2, 10); else SFX.clack();
+    if (Scene.gameLoad) Scene.gameLoad(e.game, e.ms);
+    return wait(60);
+  }
+
+  async function onPlay(e) {
+    if (e.id === ME && hold) holdEnd(true);
+    document.body.classList.add('suspense');
+    const [line, red, spoken] = House_.said(e);
+    const sec = e.ms / 1000;
+    // the sound of the thing itself, now; the words when it lands
+    if (e.a === 'roll') SFX.dice(Math.min(1.6, sec * 0.6));
+    else if (e.a === 'draw') SFX.card(true);
+    else if (e.a === 'pass') SFX.drag(0.4);
+    else if (e.a === 'drink' || e.a === 'serve') { setTimeout(() => SFX.gulp(0.5), sec * 450); setTimeout(() => SFX.cup(0.5), sec * 850); }
+    else if (e.a === 'call') SFX.coin(Math.min(1.8, sec * 0.55));
+    else if (e.a === 'guess' || e.a === 'solve') { SFX.key(); if (!e.hit && !e.right) setTimeout(() => SFX.knot(), 400); }
+    else if (e.a === 'spin') SFX.wheel(sec * 0.86, 40 + e.turns * 6);
+    else if (e.a === 'curse' || e.a === 'mirror') SFX.haunt();
+    if (Scene.play) Scene.play(e);
+    if (e.opened) verifyTable({ ...e.opened, game: e.game });
+    const landAt = e.a === 'curse' || e.a === 'mirror' || e.a === 'pass' || e.a === 'guess' || e.a === 'solve' ? 0
+      : e.a === 'spin' ? e.ms * 0.88 : e.a === 'roll' ? e.ms * 0.8 : e.a === 'drink' || e.a === 'serve' ? e.ms * 0.62 : e.ms * 0.6;
+    setTimeout(() => {
+      addLog(line, red ? 'red' : '');
+      if (spoken) Voice.say(spoken, { urgent: true });
+      if (red) retrigger(document.body, 'flicker', 520);
+      if (e.a === 'roll' && e.face === 1 || e.a === 'draw' && e.card === 'death' || e.a === 'spin' && e.what === 'death' || e.poisoned || e.a === 'call' && !e.right && !e.candles) SFX.impact();
+    }, landAt);
+    return wait(40);
+  }
+
+  // poison and the rope: no shot, no flash; the body goes and the file with it
+  async function onQuietDeath(e) {
+    const me = e.id === ME;
+    if (me) destroyFile();
+    document.body.classList.remove('suspense');
+    bangId = e.id;
+    bangAt = performance.now();
+    killedBy[e.id] = e.by;
+    if (Scene.die) Scene.die(e.id, e.how, e.by, e.nonce || e.seal);
+    setTimeout(() => { if (bangId === e.id) render(); }, 3300);
+    Voice.hush();
+    SFX.thud();
+    if (!reduced) retrigger($('#world'), 'shake', 500);
+    const n = nameOf(e.id);
+    addLog(e.how === 'poison' ? `${me ? 'you are' : n + ' is'} dead. poisoned${e.by && e.by !== e.id ? ' by ' + nameOf(e.by) : ''}.` : `${me ? 'you hang' : n + ' hangs'}. dead.`, 'red');
+    setTimeout(() => Voice.say(me ? 'You are dead.' : `${n} is dead.`), 1200);
+    verifyTable(e);
+    if (me) deathScreen(e);
+    await wait(700);
+  }
+
+  async function verifyTable(e) {
+    const ok = await House_.verify(e);
+    if (ok === null) return;
+    addLog(ok ? `seal opened: ${House_.sealWhat(e)}. nothing moved.` : 'the seal does not match. this table is rigged.', ok ? '' : 'red');
   }
 
   // in the lobby, the drum turns one chamber each time someone loads
@@ -1221,9 +1371,20 @@
       await wait(after);
     };
     await wait(1500);
-    if (e.by && e.by !== ME) await line(`> ${nameOf(e.by)} aimed at you`);
-    await line('> trigger pulled');
-    await line(`> chamber ${mod7(cyl.pos) + 1}: live`);
+    const how = e.game ? ({
+      dice: ['> the bone die rolls', '> skull', '> the gun: one round, one chamber'],
+      cards: ['> a card turns over', '> death', '> the gun: one round, one chamber'],
+      cups: [e.by && e.by !== ME ? `> ${nameOf(e.by)} served you a cup` : '> you drank', '> it was poisoned', '> your throat closes'],
+      coin: ['> the coin is in the air', '> wrong', '> the last candle goes out'],
+      rope: ['> a wrong letter', `> the word was "${e.secret}"`, '> the last knot'],
+      wheel: ['> the wheel turns', '> black', '> the gun: one round, one chamber']
+    })[e.game] : null;
+    if (how) { for (const l of how) await line(l); }
+    else {
+      if (e.by && e.by !== ME) await line(`> ${nameOf(e.by)} aimed at you`);
+      await line('> trigger pulled');
+      await line(`> chamber ${mod7(cyl.pos) + 1}: live`);
+    }
     if (e.file && e.file.blind) await line(`> breaking the seal${e.file.folder ? ' on ' + e.file.folder : ''}: it was ${name}`, 700);
     await line(`> deleting ${name}`, 200);
     const r = await destroyFile();
@@ -1279,7 +1440,8 @@
   }
 
   /* ---------------- hold to pull ---------------- */
-  const canPull = () => !!S && S.phase === 'turn' && S.turnId === ME && Date.now() > spinLock && !hold && needGrip !== 'regrip';
+  const canPull = () => !!S && S.phase === 'turn' && S.turnId === ME && Date.now() > spinLock && !hold && needGrip !== 'regrip' && (!isGame() || !!gameMove());
+  const gameMove = () => { if (!isGame()) return null; const c = House_.controls(S, sel); return c.verb ? c.move : null; };
 
   // your own breath: in the sights, or with your finger on the trigger
   function breathe() {
@@ -1340,7 +1502,8 @@
     document.body.classList.remove('holding');
     document.body.classList.add('suspense');
     document.body.style.removeProperty('--squeeze');
-    send({ t: 'pull' });
+    if (isGame()) { const mv = gameMove(); if (mv) send({ t: 'play', move: mv }); }
+    else send({ t: 'pull' });
   }
 
   const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
@@ -1354,6 +1517,12 @@
   document.addEventListener('keydown', e => {
     if (typing(e)) return;
     if (e.code === 'Space' && canPull()) { e.preventDefault(); if (!e.repeat) holdStart(); return; }
+    // the rope: on your turn the letters are guesses, not drinks and drags
+    if (isGame() && S.table.game === 'rope' && myTurnNow() && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && /^[a-z]$/i.test(e.key)) {
+      const c = e.key.toLowerCase();
+      if (!S.table.guessed.includes(c)) { SFX.key(); send({ t: 'play', move: { a: 'guess', letter: c } }); }
+      return;
+    }
     if (e.key === 'Escape') { closeWhispers(); $('#keys').hidden = true; $('#sound').hidden = true; if (mirrorOpen) openMirror(false); }
     if (S && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && /^[ds]$/i.test(e.key)) { doAct(e.key.toLowerCase() === 'd' ? 'drink' : 'smoke'); return; }
     if (S && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9]$/.test(e.key)) {
@@ -1366,7 +1535,9 @@
   const FACES = [['grin', 'the grin', 'plaster. a cigarette in its teeth.'], ['smiler', 'the smiler', 'it has not stopped smiling.'],
     ['officer', 'the officer', 'stitched leather, a gas mask, a cap.'], ['plague', 'the doctor', 'a beak, a hat, a crow.'],
     ['gp5', 'the gas mask', 'grey rubber and a hose.'], ['sack', 'the sack', 'the mouth sewn shut.'],
-    ['bandage', 'the wrapped', 'gauze. one eye left.'], ['porcelain', 'the doll', 'cracked porcelain.']];
+    ['bandage', 'the wrapped', 'gauze. one eye left.'], ['porcelain', 'the doll', 'cracked porcelain.'],
+    ['mourner', 'the mourner', 'grey hair. eyes cried raw.'], ['inmate', 'the inmate', 'shaved, bruised, no sleep.'],
+    ['boy', 'the boy', 'nineteen. he wants to go home.'], ['father', 'the father', 'stubble. a ring. red eyes.']];
   const COAT_LIST = [[null, 'its own'], ['ash', '#2a2724'], ['oxblood', '#4a1517'], ['olive', '#3c3d29'], ['rust', '#4a2a18'], ['bone', '#7d776c'], ['night', '#1a1d29']];
   const HABITS = [['none', 'nothing'], ['smoke', 'cigarettes'], ['drink', 'vodka'], ['both', 'both']];
   let myLook = (() => { try { return JSON.parse(localStorage.getItem('df_look')); } catch { return null; } })();
@@ -1454,6 +1625,20 @@
       case 'sit': send({ t: 'sit' }); break;
       case 'start': send({ t: 'start' }); break;
       case 'spin': if (canPull()) send({ t: 'spin' }); break;
+      case 'play': {
+        if (!myTurnNow() || hold) break;
+        try { send({ t: 'play', move: JSON.parse(b.dataset.move) }); SFX.key(); } catch { /* */ }
+        break;
+      }
+      case 'sel': {
+        if (!myTurnNow() || hold) break;
+        const k = b.dataset.k, v = b.dataset.v;
+        sel[k] = k === 'cup' ? Number(v) : v || null;
+        SFX.key();
+        if (k === 'cup' && Scene.pickCup) Scene.pickCup(sel.cup);
+        render();
+        break;
+      }
       case 'aim': if (myTurnNow() && !hold) send({ t: 'aim', target: b.dataset.id }); break;
       case 'haunt': send({ t: 'haunt' }); break;
       case 'whisper': sendWhisper(Number(b.dataset.i)); break;
@@ -1462,7 +1647,8 @@
       case 'set': {
         const k = b.dataset.k;
         SFX.key();
-        send({ t: 'settings', [k]: k === 'mode' || k === 'map' ? b.dataset.v : Number(b.dataset.v) });
+        send({ t: 'settings', [k]: k === 'mode' || k === 'map' || k === 'game' ? b.dataset.v : Number(b.dataset.v) });
+        if (k === 'game') localStorage.setItem('df_game', b.dataset.v);
         if (k === 'map') localStorage.setItem('df_map', b.dataset.v);
         break;
       }
@@ -1471,6 +1657,13 @@
       case 'coat': setLook({ coat: b.dataset.v || null }); break;
       case 'habit': setLook({ habit: b.dataset.v }); break;
     }
+  });
+  document.addEventListener('submit', e => {
+    const f = e.target.closest('[data-solve]');
+    if (!f) return;
+    e.preventDefault();
+    const w = ($('#solveIn') || {}).value || '';
+    if (w.trim() && myTurnNow()) send({ t: 'play', move: { a: 'solve', word: w.trim() } });
   });
   document.addEventListener('change', e => {
     if (e.target.id === 'consent') { consent = e.target.checked; SFX.key(); render(); }
@@ -1520,6 +1713,11 @@
   const muteIcon = () => { $('#btnMute').innerHTML = SFX.muted ? ICON_OFF : ICON_ON; };
   $('#btnMute').addEventListener('click', () => { SFX.unlock(); SFX.setMuted(!SFX.muted); muteIcon(); if (!$('#sound').hidden) renderSound(); });
   const voiceLabel = () => { const b = $('#btnVoice'); b.hidden = !Voice.available; b.textContent = `narrator ${Voice.on ? 'on' : 'off'}`; };
+  // gore: full shows the head open; off keeps the blood but not what is inside
+  const goreOn = () => { try { return localStorage.getItem('df_gore') !== 'off'; } catch { return true; } };
+  const goreLabel = () => { $('#btnGore').textContent = `gore ${goreOn() ? 'full' : 'less'}`; };
+  $('#btnGore').addEventListener('click', () => { try { localStorage.setItem('df_gore', goreOn() ? 'off' : 'on'); } catch {} goreLabel(); });
+  goreLabel();
   $('#btnVoice').addEventListener('click', () => { Voice.on = !Voice.on; voiceLabel(); if (Voice.on) Voice.say('I am watching.'); });
   $('#deadClose').addEventListener('click', closeDeath);
   $('#deadGrip').addEventListener('click', regrip);
@@ -1611,8 +1809,9 @@
     tc.api.rotate(tc.pos, 900, 'cubic-bezier(.15,.6,.2,1)');
     SFX.spin(0.9, 10);
     const map = localStorage.getItem('df_map') || 'cellar';
-    send(kind === 'create' ? { t: 'create', name, capable: CAN_STAKE, look: myLook, map }
-      : kind === 'solo' ? { t: 'solo', name, capable: CAN_STAKE, bots: 2, look: myLook, map }
+    const game = localStorage.getItem('df_game') || 'revolver';
+    send(kind === 'create' ? { t: 'create', name, capable: CAN_STAKE, look: myLook, map, game }
+      : kind === 'solo' ? { t: 'solo', name, capable: CAN_STAKE, bots: 2, look: myLook, map, game }
       : { t: 'join', name, code, capable: CAN_STAKE, look: myLook });
   }
 

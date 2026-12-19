@@ -322,6 +322,8 @@ window.Scene = (() => {
   /* ---------------- events ---------------- */
   const holderId = () => {
     if (!S) return null;
+    // the other games: the gun only comes out for whoever lost
+    if (S.table && S.table.game && S.table.game !== 'revolver') return S.exec && S.exec.how === 'gun' ? S.exec.id : null;
     if (S.phase === 'turn' || S.phase === 'suspense') return S.turnId;
     if (S.phase === 'aftermath' && !X.bangId) return S.turnId; // after a click the gun stays in hand
     return null;

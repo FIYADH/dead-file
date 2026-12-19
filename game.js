@@ -26,7 +26,7 @@ const BOT_WORDS = ['i can still hear it clicking', 'tell them i tried', 'it was 
   'it is cold under the table', 'i never backed it up', 'wake me up', 'keep pulling', 'it does not hurt. it just stops'];
 const pick = a => a[randInt(a.length)];
 // what a player looks like and where the table stands: only these names exist, anything else is dropped
-const FACES = ['grin', 'smiler', 'officer', 'plague', 'gp5', 'sack', 'bandage', 'porcelain'];
+const FACES = ['grin', 'smiler', 'officer', 'plague', 'gp5', 'sack', 'bandage', 'porcelain', 'mourner', 'inmate', 'boy', 'father'];
 const COATS = ['ash', 'oxblood', 'olive', 'rust', 'bone', 'night'];
 const HABITS = ['none', 'smoke', 'drink', 'both'];
 const MAPS = ['cellar', 'cold', 'motel', 'chapel', 'ward', 'woods'];
@@ -157,7 +157,7 @@ function createHub(o = {}) {
       turnId: room.turnId, aimId: room.aimId, mustSelf: room.mustSelf,
       deadline: room.deadline, now: Date.now(), spun: room.spunThisTurn,
       gun: g ? { pulls: g.pulls, seal: g.seal, rounds: g.rounds } : null,
-      table: modes.view(room.table), risk: modes.risk(room.table, room.turnId),
+      table: modes.view(room.table), risk: modes.risk(room.table, room.turnId), exec: room.exec || null,
       winners: room.winners, publicUrl, downloadUrl, stats, solo: room.solo,
       players: seated(room).map(m => ({
         id: m.id, name: m.name, seat: m.seat, armed: m.armed, file: shownFile(room, m), alive: m.alive, fate: m.fate, bot: m.bot, look: m.look,
@@ -409,6 +409,7 @@ function createHub(o = {}) {
     room.mustSelf = true;
     room.deadline = null;
     const wait = T.exec[death.how] || T.exec.gun;
+    room.exec = { id: v.id, how: death.how, by: death.by || v.id };
     event(room, { k: 'exec', id: v.id, how: death.how, by: death.by || v.id, game: room.table.game, ms: ms(wait) });
     broadcastState(room);
     later(room, wait, () => {
@@ -444,6 +445,7 @@ function createHub(o = {}) {
     room.mustSelf = !!mustSelf;
     room.spunThisTurn = false;
     room.deadline = Date.now() + ms(room.settings.turnSec * 1000);
+    room.exec = null;
     if (playing(room) && !again) modes.beginTurn(room.table, p.id);
     armTurnTimer(room);
     event(room, { k: 'turn', id: p.id, mustSelf: room.mustSelf, again: !!again, skipped: skipped || undefined, risk: modes.risk(room.table, p.id) || undefined });
@@ -513,6 +515,7 @@ function createHub(o = {}) {
     target.deleteState = 'pending';
     target.deleteSeq++;
     room.phase = 'aftermath';
+    room.exec = null;
     const proof = t ? { game: t.game, seal: t.seal, secret: t.secret, nonce: t.nonce }
       : { seal: g.seal, positions: g.positions, nonce: g.nonce, pulls: g.pulls };
     if (t) log(`${room.code} ${target.name} lost at ${t.game} (${how})`);
@@ -580,7 +583,7 @@ function createHub(o = {}) {
     }
     for (const p of seated(room)) if (p.bot && !p.armed) { p.armed = true; p.file = fakeFile(room); }
     room.phase = 'lobby';
-    room.gun = null; room.table = null; room.turnId = null; room.aimId = null; room.mustSelf = false;
+    room.gun = null; room.table = null; room.exec = null; room.turnId = null; room.aimId = null; room.mustSelf = false;
     room.deadline = null; room.winners = null; room.round = 0;
     reassignHost(room);
     event(room, { k: 'lobby' });
@@ -671,6 +674,7 @@ function createHub(o = {}) {
         const m = newMember(room, cleanName(msg.name), capable ? 'player' : 'witness', capable);
         m.look = cleanLook(msg.look);
         if (MAPS.includes(msg.map)) room.settings.map = msg.map;
+        if (modes.GAMES.includes(msg.game)) room.settings.game = msg.game;
         room.hostId = m.id;
         attach(conn, m);
         log(`${room.code} opened`);
@@ -688,6 +692,7 @@ function createHub(o = {}) {
         const m = newMember(room, cleanName(msg.name), 'player', true);
         m.look = cleanLook(msg.look);
         if (MAPS.includes(msg.map)) room.settings.map = msg.map;
+        if (modes.GAMES.includes(msg.game)) room.settings.game = msg.game;
         room.hostId = m.id;
         setBots(room, [1, 2, 3].includes(Number(msg.bots)) ? Number(msg.bots) : 2);
         attach(conn, m);

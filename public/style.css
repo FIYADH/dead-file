@@ -629,3 +629,130 @@ body.dressing .dock { display: none; }
 #sndMute { justify-self: start; margin-top: 2px; }
 .title-corner { position: absolute; top: 26px; right: 32px; z-index: 3; display: flex; gap: 22px; }
 .title-corner .link { font-size: 11px; letter-spacing: .2em; text-transform: uppercase; }
+
+/* ================= the games of the house ================= */
+/* the picker: seven engraved plates */
+.rules > .rule-game { grid-column: 1 / -1; grid-template-columns: 92px auto; align-items: start; }
+.rule-game > div { min-width: 0; }
+.gpick { display: grid; grid-template-columns: repeat(7, 63px); gap: 0; border: 1px solid var(--line); }
+.gp { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 4px 7px; color: var(--dim); transition: color .2s, background .25s; }
+.gp + .gp { border-left: 1px solid var(--line); }
+.gp svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.gp span { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; line-height: 1.2; text-align: center; }
+.gp:not(:disabled):hover { color: var(--ink); background: rgba(231, 224, 212, .03); }
+.gp.on { color: #f3e9da; background: radial-gradient(ellipse 80% 100% at 50% 0%, rgba(179, 18, 29, .42), rgba(60, 4, 8, .5)); box-shadow: inset 0 -2px 0 var(--hot); }
+.gp.on svg { stroke: #ffb4b4; filter: drop-shadow(0 0 6px rgba(255, 40, 40, .6)); }
+.gp:disabled { cursor: default; }
+.gp-line { margin: 5px 0 0; font-size: 11.5px; color: var(--ink2); font-style: italic; letter-spacing: .02em; }
+
+/* the picture in the corner, where the cylinder is for the revolver */
+.game-hud { flex: none; pointer-events: none; }
+.game-hud:empty { display: none; }
+.hud-g { display: flex; align-items: center; gap: 14px; }
+.hud-sub { display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.hud-sub .curse { color: #d98ad9; text-shadow: 0 0 10px rgba(160, 40, 160, .6); }
+.die { width: 86px; height: 86px; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .7)); }
+.die rect { fill: #d9cfbc; stroke: #6b5d48; stroke-width: 2; }
+.die .pip { fill: #201714; }
+.die .skull path:first-child { fill: #201714; }
+.die .skull .eye { fill: #d9cfbc; }
+.die .skull .teeth { stroke: #d9cfbc; stroke-width: 2; }
+.die.idle { opacity: .55; }
+.die.shown { animation: dieIn .5s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes dieIn { from { transform: rotate(-40deg) scale(.6); opacity: 0; } }
+body.suspense[data-game="dice"] .die { animation: dieShake .09s linear infinite; }
+@keyframes dieShake { 0% { transform: translate(-2px, 1px) rotate(-6deg); } 50% { transform: translate(2px, -1px) rotate(5deg); } 100% { transform: translate(-1px, 2px) rotate(-3deg); } }
+
+.hud-cards .deck { position: relative; width: 62px; height: 88px; }
+.hud-cards .deck i { position: absolute; inset: 0; border-radius: 5px; background: repeating-linear-gradient(45deg, #2a0b0d 0 4px, #1a0607 4px 8px); border: 1px solid #6e4a2e; transform: translate(calc(var(--i) * -1.2px), calc(var(--i) * -1.2px)); box-shadow: 0 1px 0 rgba(0, 0, 0, .6); }
+.hud-cards .deck b { position: absolute; right: -10px; bottom: -8px; z-index: 2; min-width: 26px; padding: 2px 5px; background: var(--bg); border: 1px solid var(--line2); font-size: 13px; text-align: center; }
+.hud-cards .fan { display: flex; flex-direction: column; gap: 3px; max-width: 160px; }
+.hud-cards .card { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 2px solid #6e4a2e; padding-left: 6px; }
+.hud-cards .card:last-child { color: var(--ink); }
+.hud-cards .card.death { color: var(--hot); border-color: var(--hot); }
+.hud-cards .card.mirror { color: #9fc4e6; border-color: #9fc4e6; }
+
+.hud-cups { display: flex; gap: 4px; align-items: flex-end; }
+.cup { width: 26px; height: 40px; overflow: visible; }
+.cup .bowl, .cup .stem, .cup .foot { fill: rgba(200, 190, 170, .08); stroke: #a99a7e; stroke-width: 1.4; }
+.cup .wine { fill: #4a0a10; }
+.cup text { font-size: 8px; fill: var(--dim); text-anchor: middle; }
+.cup.empty { opacity: .3; transform: rotate(14deg) translateY(2px); }
+.cup.empty .wine { fill: none; }
+.cup.poison .wine { fill: #2e4a17; }
+.cup.poison { opacity: 1; transform: rotate(80deg) translate(8px, -2px); }
+.cup.poison .bowl { stroke: #8fd14f; }
+
+.hud-coin { gap: 16px; }
+.coin-face { width: 78px; height: 78px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 36% 30%, #f1d9a1, #a8843f 55%, #4f3a17); box-shadow: inset 0 0 0 4px rgba(79, 58, 23, .6), inset 0 0 0 7px rgba(241, 217, 161, .25), 0 12px 24px rgba(0, 0, 0, .7); }
+.coin-face span { font-size: 10.5px; letter-spacing: .22em; text-transform: uppercase; color: #3a2a10; font-weight: 600; }
+body.suspense[data-game="coin"] .coin-face { animation: coinSpin .22s linear infinite; }
+@keyframes coinSpin { 0% { transform: scaleX(1); } 50% { transform: scaleX(.05); } 100% { transform: scaleX(1); } }
+.candles { display: flex; flex-direction: column; gap: 2px; }
+.cand-row { display: flex; align-items: flex-end; gap: 3px; font-size: 10.5px; letter-spacing: .08em; color: var(--dim); }
+.cand-row span { min-width: 82px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cand-row.now span { color: var(--ink); }
+.candle { width: 10px; height: 22px; overflow: visible; }
+.candle .wax { fill: #d8ccb2; }
+.candle .wick { stroke: #1a1410; stroke-width: 1.2; }
+.candle .flame { fill: #ffb347; filter: drop-shadow(0 0 4px #ff8a1a); transform-origin: 10px 12px; animation: flame 1.1s ease-in-out infinite alternate; }
+.candle .smoke { fill: none; stroke: transparent; }
+.candle.out .flame { display: none; }
+.candle.out .wax { fill: #6a6152; }
+.candle.out .smoke { stroke: rgba(200, 200, 200, .4); stroke-width: 1; }
+@keyframes flame { from { transform: scale(1, 1) rotate(-3deg); } to { transform: scale(.85, 1.15) rotate(4deg); } }
+
+.hud-rope { align-items: flex-start; gap: 16px; }
+.gallows { width: 62px; height: 86px; fill: none; stroke: #8a7a60; stroke-width: 2.4; stroke-linecap: round; }
+.gallows [data-on="0"] { stroke: rgba(138, 122, 96, .12); }
+.gallows .rope[data-on="1"], .gallows .noose[data-on="1"] { stroke: #c8a86a; }
+.gallows .body[data-on="1"] { stroke: var(--hot); filter: drop-shadow(0 0 4px rgba(255, 30, 30, .6)); }
+.hud-rope .word { display: flex; gap: 5px; margin-top: 6px; }
+.hud-rope .word i { display: block; width: 18px; height: 26px; border-bottom: 2px solid var(--ink2); font-style: normal; font-size: 19px; font-weight: 600; text-align: center; text-transform: uppercase; line-height: 24px; color: var(--ink); }
+.hud-rope .word i.sp { border: 0; width: 10px; }
+.hud-rope .tried { display: flex; flex-wrap: wrap; gap: 2px 6px; margin-top: 8px; max-width: 250px; font-size: 11px; text-transform: uppercase; }
+.hud-rope .tried s { text-decoration: none; color: var(--dim); }
+.hud-rope .tried s.miss { color: var(--hot); text-decoration: line-through; }
+
+.wheel { width: 92px; height: 92px; overflow: visible; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .7)); }
+.wheel .sl { fill: #2a2420; stroke: #0b0908; stroke-width: .8; }
+.wheel .sl:nth-child(4n+1) { fill: #352d27; }
+.wheel .sl.death { fill: #0a0606; }
+.wheel .sl.skip { fill: #3b3424; }
+.wheel .sl.reverse { fill: #24323b; }
+.wheel .sl.curse { fill: #3a2040; }
+.wheel .sl.at { stroke: var(--hot); stroke-width: 2; }
+.wheel text { font-size: 9px; fill: #d8ccb2; text-anchor: middle; }
+.wheel .hub { fill: #a8843f; stroke: #4f3a17; }
+.wheel .ptr { fill: var(--hot); }
+body.suspense[data-game="wheel"] .wheel { animation: wheelSpin .5s linear infinite; }
+@keyframes wheelSpin { to { transform: rotate(360deg); } }
+
+/* your turn in the other games */
+.trigger.idle { cursor: default; background: radial-gradient(circle at 50% 38%, #1c1010, #0c0707 72%); box-shadow: inset 0 0 0 1px rgba(231, 224, 212, .12); }
+.trigger.idle .tr-label { color: var(--dim); }
+.trig.wide { grid-template-columns: 96px minmax(0, 1fr); gap: 18px; }
+.trig.wide .trigger { width: 96px; height: 96px; }
+.keyboard { display: grid; grid-template-columns: repeat(13, 28px); gap: 4px; margin-top: 4px; }
+.keyboard .key { height: 28px; border: 1px solid var(--line2); font-size: 13px; text-transform: uppercase; color: var(--ink); transition: background .15s, color .15s, border-color .15s; }
+.keyboard .key:not(:disabled):hover { background: var(--ink); color: #0b0a09; }
+.keyboard .key.hit { color: var(--dim); border-color: var(--line); }
+.keyboard .key.miss { color: var(--hot); border-color: rgba(255, 43, 43, .25); text-decoration: line-through; }
+.keyboard .key:disabled { cursor: default; }
+.solve { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.solve input { width: 200px; padding: 6px 9px; background: transparent; border: 1px solid var(--line2); font-size: 12.5px; letter-spacing: .1em; }
+.solve input:focus { outline: none; border-color: var(--hot); }
+.solve .btn { padding: 6px 14px; }
+.cups-pick button { min-width: 30px; }
+.coin-pick button { min-width: 74px; letter-spacing: .14em; text-transform: uppercase; }
+@media (max-height: 820px) {
+  .gp { padding: 6px 3px 5px; }
+  .gp svg { width: 18px; height: 18px; }
+  .gp-line { display: none; }
+  .solve .fine { display: none; }
+}
+
+/* the table's numbers sit over a pool of shadow, so nobody's name runs through them */
+body.three .hud { z-index: 4; }
+body.three .hud::before { content: ''; position: absolute; left: -40px; top: -30px; right: -60px; bottom: -34px; z-index: -1;
+  background: radial-gradient(ellipse at 30% 45%, rgba(6,4,4,.86) 0%, rgba(6,4,4,.6) 45%, rgba(6,4,4,0) 75%); }

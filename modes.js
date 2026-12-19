@@ -176,13 +176,13 @@ function play(T, ctx, id, move) {
     T.last = { id, a: 'roll', face };
     T.history.push({ id, face });
     const ev = { a: 'roll', face, left: T.rollsLeft, i: T.i };
-    if (face === 1) return { ev, ms: 2600, death: { id, how: HOW.dice }, next: null };
+    if (face === 1) return { ev, ms: 3300, death: { id, how: HOW.dice }, next: null };
     if (face === 6 && others.length) {
       T.pending = { id, kind: 'curse' };
-      return { ev, ms: 2600, death: null, next: { id, keep: true } };
+      return { ev, ms: 3300, death: null, next: { id, keep: true } };
     }
-    if (T.rollsLeft > 0) return { ev, ms: 2600, death: null, next: { id, keep: true } };
-    return { ev, ms: 2600, death: null, next: { id: nextOf() } };
+    if (T.rollsLeft > 0) return { ev, ms: 3300, death: null, next: { id, keep: true } };
+    return { ev, ms: 3300, death: null, next: { id: nextOf() } };
   }
 
   if (T.game === 'cards') {

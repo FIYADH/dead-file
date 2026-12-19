@@ -1,6 +1,6 @@
 # DEAD FILE
 
-Online Russian roulette, alone against masked strangers or with up to 3 friends. Every player bets one real file
+Online Russian roulette (and six other ways to lose), alone against strangers or with up to 3 friends. Every player bets one real file
 from their own computer.
 The revolver has 7 chambers. When it fires, the file of whoever it points at is deleted.
 
@@ -75,6 +75,23 @@ desktop icon, and registers `deadfile://` links so an invite like `deadfile://jo
 3. The host picks the rules and loads the gun.
 4. On your turn, **hold** the button (or space) to pull. Let go early to back out. Wait too long and the gun pulls itself.
 5. When it fires, the loser's game deletes their file at once and tells the table.
+
+## The games of the house
+
+The revolver is only one way to lose. The host picks the game in the lobby; whoever loses, their file goes.
+
+| Game | How you lose |
+|---|---|
+| **Revolver** | 7 chambers, one round (or more). Hold to pull. |
+| **Cursed dice** | Roll the bone die. A skull and the gun is loaded for you. A six curses someone: they roll twice next time. |
+| **Dead man's hand** | Draw from a deck with Death in it. The Mirror lets you pick who draws next. You may pass once. |
+| **Poison cups** | One goblet is poisoned. Drink, or serve a cup to someone else: if it was clean it comes back to you. |
+| **Coin of fate** | Call heads or tails. A wrong call blows out one of your candles; when they are all out, the gun. |
+| **Hangman's rope** | Guess the sealed word letter by letter. Every miss ties a knot; the last knot hangs you. |
+| **Wheel of doom** | Spin. Skip, reverse, curse, or the black slice. Every round one more slice turns black. |
+
+Every table is sealed before the first move (the die rolls, the deck, the cups, the coin flips, the word, the wheel)
+and opened at the end, so nobody, not even the server, can change it halfway.
 
 ## The table (3D, first person)
 
@@ -158,6 +175,13 @@ solo table, and only real files count toward the gun's appetite.
   sees it.
 - A player's file never leaves their computer. The server only sees its name, size and last-changed date.
 
+## Faces
+
+Eight masks (the grin, the smiler, the officer, the doctor, the gas mask, the sack, the wrapped, the doll) and four
+people who came with nothing over their faces: the mourner, the inmate, the boy and the father. Sunken eyes that
+follow the gun, lids that blink and go wide in the sights, mouths that tremble open, tears that will not stop.
+Gunshots open the head (switch **gore** to *less* at the top of the table to keep only the blood).
+
 ## Fairness
 
 At every load or spin the server publishes a seal (SHA-256 of the round positions and a random nonce) and opens it
@@ -172,4 +196,5 @@ TARGET_WS=ws://127.0.0.1:8787/ws npm test  # the same games against Cloudflare's
 ```
 
 Both modes, reloads, seals, fleeing, the auto-pull, betrayals and backfires, three live rounds, whispers, haunts,
-last words, sealed files, and solo tables played out against the strangers.
+last words, sealed files, solo tables played out against the strangers, and every game of the house played to the
+end (seals opened and checked, the right files deleted, the secret never leaked early).
