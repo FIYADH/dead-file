@@ -17,11 +17,11 @@
   <!-- ============ TITLE ============ -->
   <section id="title" class="screen">
     <div class="title-bg" id="titleBg" aria-hidden="true"></div>
-    <div class="title-corner"><button type="button" class="link" id="btnSound2" aria-haspopup="true">sound</button><button type="button" class="link" id="btnGfx"></button></div>
+    <div class="title-corner"><button type="button" class="link" id="btnGrave">graveyard</button><button type="button" class="link" id="btnSound2" aria-haspopup="true">sound</button><button type="button" class="link" id="btnGfx"></button></div>
     <div class="title-copy">
-      <p class="eyebrow">alone or with up to 3 friends &middot; 7 chambers &middot; 1 round</p>
+      <p class="eyebrow">alone or with up to 3 friends &middot; 7 games &middot; 1 rule</p>
       <h1 class="wordmark"><span>DEAD</span><span class="strike">FILE<i class="bleed" aria-hidden="true"><b></b><b></b><b></b></i></span></h1>
-      <p class="lede">Every player bets one real file from their computer. The gun goes around the table. When it fires, the file of whoever is holding it is deleted. For good.</p>
+      <p class="lede">Every player bets one real file from their computer. The revolver, the bone die, the cards, the cups, the coin, the rope, the wheel: whoever loses, their file is deleted. For good.</p>
       <p class="appetite" id="appetite"></p>
 
       <form id="enter" autocomplete="off" novalidate>
@@ -131,6 +131,15 @@
 <div class="haunt" id="haunt" aria-hidden="true"><span id="hauntText"></span></div>
 
 <!-- the loser's screen -->
+<div class="grave" id="grave" hidden>
+  <div class="grave-inner">
+    <header class="grave-head">
+      <div><p class="eyebrow">what this computer has lost</p><h2>the graveyard</h2><p class="grave-sum" id="graveSum"></p></div>
+      <button class="link" id="graveClose" type="button">back</button>
+    </header>
+    <div class="stones" id="stones"></div>
+  </div>
+</div>
 <div class="dead" id="dead" hidden>
   <canvas class="dead-burn" id="deadBurn" aria-hidden="true"></canvas>
   <div class="dead-inner">

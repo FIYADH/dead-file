@@ -1339,12 +1339,51 @@
 
   function report(result, detail = '') {
     lastReport = { t: 'deleted', result, detail };
+    if (result === 'deleted' || result === 'wiped') bury(result);
     send(lastReport);
     if (result !== 'failed') { fileHandle = null; gripHandle = null; if (!NATIVE) idb.del(token); }
     return { result, detail };
   }
 
+  /* ---------------- the graveyard: every file this computer has lost, kept here and nowhere else ---------------- */
+  let lastDeath = null;
+  const EPITAPH = {
+    revolver: 'the revolver', dice: 'the bone die showed the skull', cards: 'drew Death from the deck', cups: 'drank the poisoned cup',
+    coin: 'the last candle went out', rope: 'hanged on the last knot', wheel: 'the wheel stopped on black',
+  };
+  const graves = () => { try { return JSON.parse(localStorage.getItem('df_graveyard') || '[]'); } catch { return []; } };
+  function bury(result) {
+    try {
+      const me = S && S.players.find(p => p.id === ME);
+      const f = (me && me.file) || (lastDeath && lastDeath.file);
+      if (!f || !f.name) return;
+      const d = lastDeath || {};
+      const game = d.game || (S && S.table && S.table.game) || 'revolver';
+      const by = d.by && d.by !== ME ? nameOf(d.by) : '';
+      const list = graves();
+      list.unshift({ name: f.name, size: f.size || 0, at: Date.now(), game, how: d.how || 'gun', by, result, table: S && S.code });
+      localStorage.setItem('df_graveyard', JSON.stringify(list.slice(0, 200)));
+    } catch {}
+  }
+  function openGrave() {
+    const list = graves();
+    const total = list.reduce((a, g) => a + (g.size || 0), 0);
+    $('#graveSum').textContent = list.length ? `${list.length} ${list.length === 1 ? 'file' : 'files'} buried. ${fmtSize(total)} that will not come back.` : 'nothing buried yet. it is only a matter of time.';
+    $('#stones').innerHTML = list.map(g => {
+      const when = new Date(g.at);
+      const how = g.game === 'revolver' || !EPITAPH[g.game] ? (g.by ? `shot by ${esc(g.by)}` : 'shot at the table') : esc(EPITAPH[g.game]) + (g.how === 'gun' && g.game !== 'revolver' ? ', then the gun' : '');
+      return `<article class="stone"><span class="rip">R.I.P.</span><h3 title="${esc(g.name)}">${esc(g.name)}</h3>
+        <p class="stone-size">${fmtSize(g.size || 0)}</p><p class="stone-how">${how}</p>
+        <p class="stone-date">${when.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}${g.result === 'wiped' ? ' &middot; wiped' : ''}</p></article>`;
+    }).join('') || '<p class="stone-none">the ground is still soft.</p>';
+    $('#grave').hidden = false;
+  }
+  $('#btnGrave').addEventListener('click', openGrave);
+  $('#graveClose').addEventListener('click', () => { $('#grave').hidden = true; });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#grave').hidden) $('#grave').hidden = true; });
+
   async function deathScreen(e) {
+    lastDeath = e;
     deathOpen = true;
     const el = $('#dead'), log = $('#deadLog'), title = $('#deadTitle');
     log.textContent = '';

@@ -1,7 +1,7 @@
 {
   "name": "dead-file",
   "productName": "DEAD FILE",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Russian roulette for 2 to 4 friends. The round is a real file.",
   "author": "DEAD FILE",
   "main": "main.js",
