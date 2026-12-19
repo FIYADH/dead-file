@@ -1700,6 +1700,7 @@ function build3D() {
   function revive(f) {
     if (house) house.forget(f.id);
     mendHead(f);
+    f.rollD = undefined; f.offSide = 0; for (const a of f.arms || []) a.limp = null;
     f.how = null; f.bile = false;
     if (f.chair) { f.chair.rotation.set(0, 0, 0); f.chair.position.set(0, 0, 0); }
     for (const m of f.poolParts) m.visible = false;
@@ -2068,6 +2069,39 @@ function build3D() {
     }
     dropMesh.count = n;
     dropMesh.instanceMatrix.needsUpdate = true;
+  }
+  // A dead arm has no muscle left: the hand is a weight on the end of two bones. It falls, lands on the wood or
+  // the floor, drags, and now and then one slips over the edge and swings there until it is still.
+  function deadRoll(f, dt) {
+    if (f.rollD === undefined) { f.rollD = 0; f.rollV = (f.offSide || 1) * rand(0.6, 1.4); f.rollT = (f.offSide || 1) * rand(0.14, 0.3); }
+    f.rollV += ((f.rollT - f.rollD) * 40 - f.rollV * 5) * dt;
+    f.rollD += f.rollV * dt;
+    return f.rollD;
+  }
+  function limpHand(f, arm, target, shoulder, side, dt) {
+    if (!arm.limp) {
+      if (!f.offSide) f.offSide = Math.random() < 0.5 ? -1 : 1;
+      arm.limp = { v: v3(rand(-0.4, 0.4), rand(0, 0.6), rand(-0.4, 0.4)).add(f.snapV ? f.snapV.clone().multiplyScalar(0.12) : v3()), off: f.fall !== 'back' && side === f.offSide && Math.random() < 0.45 };
+    }
+    const Lm = arm.limp, h = arm.hand, reach = L1 + L2 - 0.005;
+    // where it comes to rest: where it was going, or hanging off the edge under the shoulder
+    const want = Lm.off ? shoulder.clone().add(v3(0, -reach, 0)) : target;
+    Lm.v.addScaledVector(want.clone().sub(h), (Lm.off ? 4 : 14) * dt);
+    Lm.v.y -= 9.8 * dt * 0.6;
+    Lm.v.multiplyScalar(Math.exp(-(Lm.off ? 1.6 : 5) * dt));
+    h.addScaledVector(Lm.v, dt);
+    // the bones only reach so far: past that, it swings on them like a pendulum
+    const d = h.clone().sub(shoulder), len = d.length();
+    if (len > reach) { d.multiplyScalar(reach / len); h.copy(shoulder).add(d); const n = d.normalize(); Lm.v.addScaledVector(n, -Lm.v.dot(n)); }
+    // the table top and the floor hold it up; resting there it drags, it does not slide on ice
+    const onT = Math.hypot(h.x, h.z) < TABLE_R - 0.01 && !Lm.off;
+    const floor = onT ? TABLE_Y + 0.02 : 0.03;
+    if (h.y < floor && (onT ? h.y > TABLE_Y - 0.08 : true)) {
+      h.y = floor;
+      Lm.v.y = Math.max(0, -Lm.v.y * 0.15); Lm.v.x *= Math.exp(-14 * dt); Lm.v.z *= Math.exp(-14 * dt);
+    }
+    // a twitch runs down the arm once or twice
+    if (f.twitch > 0.15) Lm.v.add(v3(rand(-0.3, 0.3), rand(0.2, 0.5), rand(-0.3, 0.3)));
   }
   // the pool reaches the edge of the table, then it drips to the floor
   function stepRun(f, dt) {
@@ -2717,7 +2751,7 @@ function build3D() {
       stepPool(f, dt);
       const shakeAmt = reduced ? 0 : (isHolder ? f.hold * 0.006 + (phase === 'suspense' ? 0.004 : 0) : 0) + f.fear * 0.009 + (f.haunted > 0 ? 0.01 : 0) + ((f.houseBody && f.houseBody.shake) || 0);
       f.haunted = Math.max(0, (f.haunted || 0) - dt);
-      f.torso.rotation.set(f.lean + f.snap.y * 0.3, f.yaw, f.hanging ? (f.houseBody ? f.houseBody.roll : 0) : f.dead ? 0.22 : Math.sin(f.breath * 0.5) * 0.01);
+      f.torso.rotation.set(f.lean + f.snap.y * 0.3, f.yaw, f.hanging ? (f.houseBody ? f.houseBody.roll : 0) : f.dead ? deadRoll(f, dt) : Math.sin(f.breath * 0.5) * 0.01);
       const tq = tremor(f, now, shakeAmt);
       if (!f.hanging) f.torso.position.set(tq.x, 0.5 + br * 0.003 + f.heave * 0.012, -0.05 + tq.z);
       const localSnap = f.root.worldToLocal(f.root.position.clone().add(f.snap)).sub(f.root.worldToLocal(f.root.position.clone()));
@@ -2798,7 +2832,8 @@ function build3D() {
       if (hh && hh.R) handR = hh.R;
       if (!armR.init) { armR.hand.copy(handR); armR.init = true; }
       const kHand = hh && hh.R ? 11 : isHolder && !holding ? 7 : fh ? 9 : 6.5;
-      easeV(armR.hand, handR, kHand, dt);
+      if (f.dead && !f.hanging && !(hh && hh.R) && !fp && !reduced) limpHand(f, armR, handR, shoulderR, -1, dt);
+      else { easeV(armR.hand, handR, kHand, dt); armR.limp = null; }
       f.gunAxis.lerp(gunAxis, 1 - Math.exp(-9 * dt)).normalize();
       f.gunUp = (f.gunUp || UP.clone()).lerp(gunUp, 1 - Math.exp(-9 * dt)).normalize();
       const poleR = UP.clone().multiplyScalar(-1).addScaledVector(right, 0.7).addScaledVector(fwd, -0.4);
@@ -2838,7 +2873,8 @@ function build3D() {
       const ap = f.act && freeHand ? actPose(f, dt, now, fwd, right, restL) : null;
       const handL = hh && hh.L ? hh.L : fh ? fh.L : ap ? ap.pos : restL;
       if (!armL.init) { armL.hand.copy(handL); armL.init = true; }
-      easeV(armL.hand, handL, ap ? 14 : fh ? 9 : 5, dt);
+      if (f.dead && !f.hanging && !(hh && hh.L) && !fp && !reduced) limpHand(f, armL, handL, shoulderL, 1, dt);
+      else { easeV(armL.hand, handL, ap ? 14 : fh ? 9 : 5, dt); armL.limp = null; }
       const sL = fp ? camera.position.clone().add(v3(0, -0.3, 0)).addScaledVector(right, -0.24).addScaledVector(fwd, -0.1) : shoulderL;
       const ikL = ik(sL, armL.hand, L1, L2, UP.clone().multiplyScalar(-1).addScaledVector(right, -0.7).addScaledVector(fwd, -0.4));
       placeLimb(armL.up, sL, ikL.E); placeLimb(armL.fo, ikL.E, ikL.E.clone().lerp(ikL.H, 0.88)); armL.elbowBall.position.copy(ikL.E);
