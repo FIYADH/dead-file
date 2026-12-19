@@ -696,7 +696,9 @@ function build3D() {
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xb3a596, roughness: 0.6, normalMap: leatherNormal, normalScale: new THREE.Vector2(0.3, 0.3) });
 
   // a hand. +z is where the fingers point, +y is the back of the hand. Every finger has three joints that move.
-  function makeHand(grip, mat = gloveMat, bony = false) {
+  const nailMat = new THREE.MeshStandardMaterial({ color: 0xc9a59a, roughness: 0.25, envMapIntensity: 0.8 });
+  function makeHand(grip, mat = gloveMat, bony = false, human = false) {
+    if (human) return makeHumanHand(grip, mat);
     const h = new THREE.Group();
     const palm = new THREE.Mesh(new RoundedBoxGeometry(bony ? 0.066 : 0.078, bony ? 0.02 : 0.026, bony ? 0.078 : 0.082, 3, bony ? 0.009 : 0.011), mat);
     palm.castShadow = true; h.add(palm);
@@ -729,6 +731,49 @@ function build3D() {
       m.rotation.x = Math.PI / 2; m.position.z = len / 2; seg.add(m);
       const n = new THREE.Group(); n.position.z = len; seg.add(n); tp = n;
     }
+    h.userData.fingers = fingers;
+    return h;
+  }
+  // a real hand: a palm a little wider at the knuckles, four fingers of different lengths that fan out and taper,
+  // a knuckle at every joint, nails bitten short, a thumb that sits low on the side
+  function makeHumanHand(grip, mat) {
+    const h = new THREE.Group();
+    const palmGeo = new RoundedBoxGeometry(0.07, 0.024, 0.078, 4, 0.011);
+    const pp = palmGeo.attributes.position;
+    for (let i = 0; i < pp.count; i++) { const z = pp.getZ(i), k = 1 + z * 1.6; pp.setX(i, pp.getX(i) * k); pp.setY(i, pp.getY(i) * (1 - Math.abs(pp.getX(i)) * 3)); }
+    palmGeo.computeVertexNormals();
+    const palm = new THREE.Mesh(palmGeo, mat); palm.castShadow = true; h.add(palm);
+    const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.021, 0.045, 16), mat);
+    wrist.rotation.x = Math.PI / 2; wrist.scale.set(1.2, 1, 0.75); wrist.position.z = -0.052; wrist.castShadow = true; wrist.name = 'cuff'; h.add(wrist);
+    const xs = [-0.025, -0.0085, 0.0085, 0.025];
+    const lens = [0.054, 0.07, 0.076, 0.068];
+    const radii = [0.0066, 0.0074, 0.0078, 0.0076];
+    const fingers = [];
+    xs.forEach((x, i) => {
+      let parent = new THREE.Group(); parent.position.set(x, -0.001, 0.038 - Math.abs(x) * 0.25); parent.rotation.y = -x * 2.4; h.add(parent);
+      let r = radii[i];
+      const segs = [];
+      const curl = grip ? [1.25, 1.35, 0.95] : [0.18 + rand(0, 0.15), 0.28 + rand(0, 0.2), 0.2 + rand(0, 0.15)];
+      [0.46, 0.31, 0.23].forEach((f, j) => {
+        const seg = new THREE.Group(); seg.rotation.x = curl[j]; parent.add(seg); segs.push(seg);
+        const len = lens[i] * f;
+        const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.001, len - r), 4, 10), mat);
+        m.rotation.x = Math.PI / 2; m.position.z = len / 2; m.scale.set(1.08, 0.9, 1); m.castShadow = true; seg.add(m);
+        const kn = new THREE.Mesh(new THREE.SphereGeometry(r * 1.12, 10, 8), mat); kn.scale.set(1.05, 0.95, 1); seg.add(kn);
+        if (j === 2) { const nail = new THREE.Mesh(new RoundedBoxGeometry(r * 1.5, r * 0.35, len * 0.55, 2, r * 0.15), nailMat); nail.position.set(0, r * 0.82, len * 0.6); seg.add(nail); }
+        const next = new THREE.Group(); next.position.z = len; seg.add(next);
+        parent = next; r *= 0.9;
+      });
+      fingers.push(segs);
+    });
+    let tp = new THREE.Group(); tp.position.set(0.034, -0.008, -0.018); tp.rotation.set(grip ? 0.5 : 0.25, grip ? 0.9 : 0.7, -0.3); h.add(tp);
+    [[0.034, 0, 0.0098], [0.03, grip ? 0.6 : 0.3, 0.0088]].forEach(([len, b, rr], j) => {
+      const seg = new THREE.Group(); seg.rotation.x = b; tp.add(seg);
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(rr, len - rr, 4, 10), mat);
+      m.rotation.x = Math.PI / 2; m.position.z = len / 2; m.castShadow = true; seg.add(m);
+      if (j === 1) { const nail = new THREE.Mesh(new RoundedBoxGeometry(rr * 1.5, rr * 0.35, len * 0.5, 2, rr * 0.15), nailMat); nail.position.set(0, rr * 0.85, len * 0.62); seg.add(nail); }
+      const n = new THREE.Group(); n.position.z = len; seg.add(n); tp = n;
+    });
     h.userData.fingers = fingers;
     return h;
   }
@@ -1060,7 +1105,7 @@ function build3D() {
         const fo = new THREE.Mesh(limbGeometry(isMe ? 0.037 : 0.042, isMe ? 0.031 : 0.034, L2 * 0.9, this.seed * 2 + k, true), coat);
         const elbow = new THREE.Mesh(new THREE.SphereGeometry(isMe ? 0.036 : 0.042, 16, 12), coat);
         up.castShadow = fo.castShadow = elbow.castShadow = true;
-        const flat = makeHand(false, this.handMat, !!st.bare);
+        const flat = makeHand(false, this.handMat, !!st.bare, !!st.human);
         scene.add(up, fo, elbow, flat);
         return { up, fo, elbowBall: elbow, flat, hand: v3(), elbow: v3(), handT: v3(), init: false, curl: 0 };
       });
@@ -1562,7 +1607,7 @@ function build3D() {
 
   // free what a figure put on the graphics card; the shared materials stay
   function disposeTree(o) {
-    const keep = new Set([gloveMat, skinMat, glassMat, vodkaMat, clothNormal, leatherNormal, hoseGeo]);
+    const keep = new Set([gloveMat, skinMat, nailMat, glassMat, vodkaMat, clothNormal, leatherNormal, hoseGeo]);
     o.traverse(m => {
       if (!m.isMesh && !m.isPoints) return;
       if (m.geometry && !keep.has(m.geometry)) m.geometry.dispose();
