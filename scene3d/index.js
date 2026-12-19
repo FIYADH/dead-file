@@ -2635,7 +2635,7 @@ function build3D() {
       const isHolder = f === hf, targeted = live && aimF === f && hf && hf !== f;
       f.shock = Math.max(0, (f.shock || 0) - dt);
       const atRisk = !!house && house.atRisk(f);
-      const fearOn = (!!targeted || f.shock > 0 || atRisk) && !f.dead;
+      const fearOn = (!!targeted || f.shock > 0 || atRisk || f.forceFear) && !f.dead;
       if (fearOn && !f.wasTargeted) { onTargeted(f, !targeted); }
       if (!targeted && f.wasAimed && !f.dead && phase === 'aftermath') { f.relief = 2.4; if (Math.random() < 0.8) { voice(f, 'relief'); say(f, LINES.relief[(Math.random() * LINES.relief.length) | 0], 'soft'); } }
       f.wasTargeted = fearOn; f.wasAimed = !!targeted && !f.dead; f.targetedNow = !!targeted;
@@ -3395,6 +3395,7 @@ function build3D() {
     timer: f => { timerF = f; },
     is3D: true, deathDelay: 1500,
     debugBang: (s, v) => { bang(s, v); const f = figs.get(v); return f ? f.headWorld().toArray() : null; },
+    debugFear: (id, on) => { const f = figs.get(id); if (f) f.forceFear = !!on; },
     headAt: id => { const f = figs.get(id); return f ? f.headWorld().toArray() : null; },
     debugCam: o => { dbgCam = o ? { pos: v3(...o.pos), look: v3(...o.look), fov: o.fov } : null; },
     heads: () => [...figs.values()].map(f => ({ id: f.id, look: f.look, head: f.headWorld().toArray().map(v => +v.toFixed(3)), out: [Math.cos(f.angle), 0, Math.sin(f.angle)] })),
